@@ -170,16 +170,13 @@ if menu == "🎧 英语情景练习":
                 if st.button(f"🔊 听", key=f"w_{w['en']}"):
                     st.markdown(get_tts_audio(w['en'], "en-US-AriaNeural"), unsafe_allow_html=True)
                     
-        # 修改：保存为字典列表，而不是纯文本列表
         if st.button("✅ 完成今日学习，存入单词本"):
             today_str = str(datetime.date.today())
             if today_str not in st.session_state.data["records"]:
                 st.session_state.data["records"][today_str] = []
             
-            # 遍历今日单词，转成字典存入
             for w in data["words"]:
                 word_dict = {"en": w['en'], "zh": w['zh']}
-                # 防止重复添加
                 if not any(d.get('en') == w['en'] for d in st.session_state.data["records"][today_str]):
                     st.session_state.data["records"][today_str].append(word_dict)
             
@@ -241,11 +238,19 @@ elif menu == "📈 每周航运资讯":
         st.markdown(f"- {deal}")
 
 # ==========================================
-# 模块四：我的单词本（全面升级排版）
+# 模块四：我的单词本（中英对照清爽版）
 # ==========================================
 elif menu == "📝 我的单词本":
     st.title("📝 我的单词本")
-    st.caption("按日期倒序排列，精美卡片展示。")
+    
+    # 强制清空旧数据按钮
+    if st.button("🗑️ 清空单词本所有记录 (重置)"):
+        st.session_state.data["records"] = {}
+        save_data(st.session_state.data)
+        st.success("单词本已清空！")
+        st.rerun()
+        
+    st.caption("按日期倒序排列。")
     
     records = st.session_state.data.get("records", {})
     
@@ -261,18 +266,22 @@ elif menu == "📝 我的单词本":
                 words = records[date_str]
                 st.markdown(f"#### 📅 {date_str}")
                 
+                # 采用两列式排版：左边英文，右边中文
                 if isinstance(words, list):
-                    # 利用网格布局把单词做成卡片
-                    cols = st.columns(2)
-                    for i, w in enumerate(words):
-                        with cols[i % 2]:
-                            # 兼容老数据（之前是纯文本）和新数据（现在是字典）
-                            if isinstance(w, dict):
-                                en_text = w.get('en', '')
-                                zh_text = w.get('zh', '')
-                                st.success(f"**{en_text}**  \n{zh_text}")
-                            else:
-                                st.success(f"**{w}**")
+                    for w in words:
+                        if isinstance(w, dict):
+                            en_text = w.get('en', '')
+                            zh_text = w.get('zh', '暂无中文')
+                            
+                            # 用 columns 分割中英
+                            col_en, col_zh = st.columns([1, 1])
+                            with col_en:
+                                st.markdown(f"🔹 **{en_text}**")
+                            with col_zh:
+                                st.markdown(f"{zh_text}")
+                        else:
+                            # 遇到老格式（纯文本），自动忽略不显示，避免污染
+                            pass
                 st.markdown("---")
         except Exception as e:
             st.error(f"数据读取异常，请刷新页面。")
