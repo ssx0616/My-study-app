@@ -69,10 +69,8 @@ def get_mixed_dialogue_audio(dialogue_list, voice_mapping):
         return f"<p style='color:orange; font-size:12px;'>混音合成失败，请刷新重试。</p>"
 
 # ========== 核心：动态加载所有周的数据 ==========
-# 这个函数会自动扫描当前文件夹下所有以 "week" 开头且以 "_data.py" 结尾的文件
 def load_all_weeks():
     all_data = {}
-    # 自动寻找比如 week1_data.py, week2_data.py
     for filepath in glob.glob("week*_data.py"):
         module_name = os.path.basename(filepath).replace(".py", "")
         try:
@@ -85,10 +83,7 @@ def load_all_weeks():
             st.error(f"加载 {filepath} 失败: {e}")
     return all_data
 
-# 加载所有英语数据
 DAILY_DATA = load_all_weeks()
-
-# 如果没有数据，给个提示
 if not DAILY_DATA:
     DAILY_DATA = {"提示": {"scene": "未找到数据文件", "dialogue": [], "words": []}}
 
@@ -120,7 +115,6 @@ if menu == "🎧 英语情景练习":
     if "提示" in DAILY_DATA:
         st.warning("请先在 GitHub 仓库中创建英语数据文件（如 week1_data.py）。")
     else:
-        # 下拉菜单自动读取所有的周和天
         day_choice = st.selectbox("选择练习场景", list(DAILY_DATA.keys()))
         data = DAILY_DATA[day_choice]
         
@@ -176,13 +170,19 @@ if menu == "🎧 英语情景练习":
                 if st.button(f"🔊 听", key=f"w_{w['en']}"):
                     st.markdown(get_tts_audio(w['en'], "en-US-AriaNeural"), unsafe_allow_html=True)
                     
+        # 修改：保存为字典列表，而不是纯文本列表
         if st.button("✅ 完成今日学习，存入单词本"):
             today_str = str(datetime.date.today())
             if today_str not in st.session_state.data["records"]:
                 st.session_state.data["records"][today_str] = []
+            
+            # 遍历今日单词，转成字典存入
             for w in data["words"]:
-                if w['en'] not in st.session_state.data["records"][today_str]:
-                    st.session_state.data["records"][today_str].append(w['en'])
+                word_dict = {"en": w['en'], "zh": w['zh']}
+                # 防止重复添加
+                if not any(d.get('en') == w['en'] for d in st.session_state.data["records"][today_str]):
+                    st.session_state.data["records"][today_str].append(word_dict)
+            
             save_data(st.session_state.data)
             st.success("已存入今日单词本！")
 
@@ -241,10 +241,11 @@ elif menu == "📈 每周航运资讯":
         st.markdown(f"- {deal}")
 
 # ==========================================
-# 模块四：极简单词本
+# 模块四：我的单词本（全面升级排版）
 # ==========================================
 elif menu == "📝 我的单词本":
     st.title("📝 我的单词本")
+    st.caption("按日期倒序排列，精美卡片展示。")
     
     records = st.session_state.data.get("records", {})
     
@@ -259,10 +260,19 @@ elif menu == "📝 我的单词本":
             for date_str in sorted(records.keys(), reverse=True):
                 words = records[date_str]
                 st.markdown(f"#### 📅 {date_str}")
+                
                 if isinstance(words, list):
-                    st.markdown(f"{', '.join(words)}")
-                else:
-                    st.markdown(f"{words}")
+                    # 利用网格布局把单词做成卡片
+                    cols = st.columns(2)
+                    for i, w in enumerate(words):
+                        with cols[i % 2]:
+                            # 兼容老数据（之前是纯文本）和新数据（现在是字典）
+                            if isinstance(w, dict):
+                                en_text = w.get('en', '')
+                                zh_text = w.get('zh', '')
+                                st.success(f"**{en_text}**  \n{zh_text}")
+                            else:
+                                st.success(f"**{w}**")
                 st.markdown("---")
         except Exception as e:
             st.error(f"数据读取异常，请刷新页面。")
