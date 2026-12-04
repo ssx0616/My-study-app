@@ -2,293 +2,246 @@ import streamlit as st
 import datetime
 import json
 import os
-import random
+import asyncio
+import edge_tts
+import base64
 
-# ========== 数据文件路径 ==========
+# ========== 数据存储 ==========
 DATA_FILE = "learning_data.json"
 
 def load_data():
     if os.path.exists(DATA_FILE):
         with open(DATA_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
-    return {"words": {}, "knowledge": {}, "reading": {}, "records": []}
+    return {"records": {}, "bookmark": "", "notes": ""}
 
 def save_data(data):
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
-# ========== 第一周英语单词（航运/船舶管理/买卖） ==========
-WEEK1_WORDS = {
-    "Day 1": [
-        {"en": "vessel", "zh": "船舶", "example": "The vessel will arrive at berth 5 tomorrow."},
-        {"en": "berth", "zh": "泊位", "example": "We need to confirm the berth allocation."},
-        {"en": "ETA", "zh": "预计到港时间", "example": "Please confirm the ETA."},
-        {"en": "pilotage", "zh": "引航", "example": "Pilotage is arranged for 06:00."},
-        {"en": "tugboat", "zh": "拖轮", "example": "Two tugboats are required."},
-        {"en": "customs clearance", "zh": "清关", "example": "Customs clearance may take two days."},
-        {"en": "manifest", "zh": "舱单", "example": "Please send the cargo manifest."},
-        {"en": "laytime", "zh": "装卸时间", "example": "Laytime starts after NOR accepted."},
-        {"en": "agent", "zh": "代理", "example": "The local agent will handle customs."},
-        {"en": "cargo", "zh": "货物", "example": "The cargo is ready for loading."},
-    ],
-    "Day 2": [
-        {"en": "ship management", "zh": "船舶管理", "example": "The ship management company handles crewing and insurance."},
-        {"en": "crewing", "zh": "配员", "example": "Crewing is one of the core services of ship management."},
-        {"en": "technical management", "zh": "技术管理", "example": "Technical management includes maintenance and dry docking."},
-        {"en": "insurance", "zh": "保险", "example": "The manager ensures all necessary insurance is in place."},
-        {"en": "classification society", "zh": "船级社", "example": "The vessel must comply with classification society rules."},
-        {"en": "dry docking", "zh": "进坞检修", "example": "Dry docking is scheduled for next month."},
-        {"en": "P&I Club", "zh": "保赔协会", "example": "The vessel is covered by a reputable P&I Club."},
-        {"en": "safety management system", "zh": "安全管理体系", "example": "The SMS must be followed at all times."},
-        {"en": "vetting", "zh": "审核/检查", "example": "The vessel passed the oil major vetting."},
-        {"en": "charterer", "zh": "租家", "example": "The charterer requested a change of loading port."},
-    ],
-    "Day 3": [
-        {"en": "memorandum of agreement", "zh": "买卖合同（MoA）", "example": "The MoA was signed yesterday."},
-        {"en": "deposit", "zh": "押金", "example": "The deposit is usually 10% of the purchase price."},
-        {"en": "escrow agent", "zh": "托管代理", "example": "The escrow agent will hold the deposit."},
-        {"en": "delivery", "zh": "交船", "example": "Delivery is expected by the end of the month."},
-        {"en": "cancelling date", "zh": "解约日", "example": "If delivery is not made by the cancelling date, the buyer may terminate."},
-        {"en": "notice of readiness", "zh": "准备就绪通知书（NOR）", "example": "The seller must tender a valid NOR."},
-        {"en": "inspection", "zh": "检验", "example": "The buyer will conduct a pre-purchase inspection."},
-        {"en": "bunkers", "zh": "燃油", "example": "Bunkers remaining on board will be paid by the buyer."},
-        {"en": "spares", "zh": "备件", "example": "Spares on board are included in the sale."},
-        {"en": "KYC", "zh": "了解你的客户", "example": "Both parties must provide KYC documents."},
-    ],
-}
+# ========== 语音生成工具 (Edge TTS) ==========
+@st.cache_data(show_spinner=False)
+def get_tts_audio(text, voice="en-US-GuyNeural"):
+    """生成真人语音，缓存结果避免重复请求"""
+    try:
+        communicate = edge_tts.Communicate(text, voice)
+        audio_data = b""
+        async def fetch():
+            nonlocal audio_data
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    audio_data += chunk["data"]
+        asyncio.run(fetch())
+        b64 = base64.b64encode(audio_data).decode()
+        return f'<audio controls src="data:audio/mp3;base64,{b64}" style="height: 35px; width: 100%;"></audio>'
+    except Exception as e:
+        return f"<p style='color:red;'>语音生成失败，请检查网络: {e}</p>"
 
-# ========== 中文知识卡：船舶管理 & 船舶买卖 ==========
-KNOWLEDGE_CARDS = [
-    {
-        "id": "km1",
-        "topic": "船舶管理",
-        "title": "船舶管理公司的核心职能",
-        "content": """船东可以自己管理船舶，也可以委托专业船舶管理公司。管理公司负责：配备船员（船长、轮机长、各级船员），确保他们持有合规证书；保证船上食物、燃料、机油、配件充足；确保船长拥有最新海图和航海数据；为船舶投保各类险种（船壳险、保赔险、油污清理险等）。"""
+# ========== 学习内容数据 (Day 1-3 示例) ==========
+DAILY_DATA = {
+    "Day 1": {
+        "scene": "靠港前代理与船长的沟通",
+        "dialogue": [
+            {"role": "Agent", "en": "Good morning, Captain. This is David from Ocean Star Agency. Your vessel will berth at Terminal 3 tomorrow at 08:00.", "zh": "早上好，船长。我是海洋之星代理的David。您的船明天早上8点靠3号泊位。"},
+            {"role": "Captain", "en": "Good morning. Has the pilot been arranged?", "zh": "早上好。引航员安排好了吗？"},
+            {"role": "Agent", "en": "Yes, pilotage is confirmed for 06:30. Two tugboats will assist.", "zh": "是的，引航确认在06:30。会有两艘拖轮协助。"},
+            {"role": "Captain", "en": "What about customs clearance?", "zh": "清关呢？"},
+            {"role": "Agent", "en": "We’ve submitted the manifest. Clearance should be done before noon.", "zh": "我们已经提交了舱单。清关应该在中午前完成。"},
+            {"role": "Captain", "en": "Great. Please ensure the cargo is ready for loading.", "zh": "太好了。请确保货物准备好装船。"}
+        ],
+        "words": [
+            {"en": "vessel", "zh": "船舶"}, {"en": "berth", "zh": "泊位"},
+            {"en": "pilotage", "zh": "引航"}, {"en": "tugboat", "zh": "拖轮"},
+            {"en": "customs clearance", "zh": "清关"}, {"en": "manifest", "zh": "舱单"},
+            {"en": "cargo", "zh": "货物"}, {"en": "Terminal", "zh": "码头"},
+            {"en": "arrange", "zh": "安排"}, {"en": "submit", "zh": "提交"}
+        ]
     },
-    {
-        "id": "ks1",
-        "topic": "船舶买卖",
-        "title": "SALEFORM 2025 的关键变化",
-        "content": """SALEFORM 是二手船买卖最常用的标准合同。2025 版最重要的变化是：把原来的“押金持有人”改为正式的托管代理结构，托管协议必须和买卖合同（MoA）同时签署交换，押金才能支付。同时新增了 KYC/反洗钱合规要求，双方必须及时提供相关文件。"""
-    },
-    {
-        "id": "ks2",
-        "topic": "船舶买卖",
-        "title": "“现状、原地”原则与例外",
-        "content": """二手船买卖的核心原则是“现状、原地”（as is, where is）：卖方按交船时实际状况交付，交船后发现问题卖方不保修。但例外是：卖方必须保证船级证书有效、所有证书干净。这是买方最重要的保护条款。"""
-    },
-    {
-        "id": "ks3",
-        "topic": "船舶买卖",
-        "title": "解约日与交易损失",
-        "content": """SALEFORM 规定卖方必须提前通知预计交船日期。如果卖方过失导致无法在解约日前完成合法过户，买方可以解约并索赔“交易损失”（loss of bargain）。2025 版明确把这一救济写入了标准条款。"""
-    },
-    {
-        "id": "km2",
-        "topic": "船舶管理",
-        "title": "技术管理与船员管理的分工",
-        "content": """船舶管理通常分为两块：技术管理（维护、进坞、修理、保险、船级社合规）和船员管理（招聘、培训、证书管理、工资发放）。管理公司可以同时提供两者，也可以只提供其中一项。SHIPMAN 是常用的船舶管理标准合同。"""
-    },
-]
-
-# ========== 每周行业阅读 ==========
-WEEKLY_READING = {
-    "week1": {
-        "title": "上海航运交易所国际船舶交易平台上线",
-        "summary": """上海航运交易所“上海国际船舶交易平台”正式上线运行，在原中华船舶交易网基础上升级，具备挂牌交易、招投标、竞价拍卖、自主撮合、跨境交易等多种交易模式。平台覆盖新造船、二手船、船舶拆解等不同品类，旨在为境内外航运主体提供一站式船舶交易综合解决方案。""",
-        "questions": [
-            {
-                "q": "这个平台是由哪家机构上线的？",
-                "options": ["BIMCO", "上海航运交易所", "挪威船舶经纪人协会", "中国船级社"],
-                "answer": "上海航运交易所"
-            },
-            {
-                "q": "平台支持以下哪种交易模式？",
-                "options": ["仅挂牌交易", "仅竞价拍卖", "挂牌、招投标、竞价拍卖等多种模式", "仅跨境交易"],
-                "answer": "挂牌、招投标、竞价拍卖等多种模式"
-            },
+    "Day 2": {
+        "scene": "商务晚餐与滞期费谈判",
+        "dialogue": [
+            {"role": "Client", "en": "Thanks for coming tonight. How was your flight?", "zh": "感谢今晚能来。航班顺利吗？"},
+            {"role": "You", "en": "It was a bit long, but I’m glad to be here. The hotel is excellent.", "zh": "有点长，但我很高兴能来。酒店很不错。"},
+            {"role": "Client", "en": "Glad to hear that. Let's talk about the laytime issue over dinner.", "zh": "很高兴听到这个。我们边吃边聊聊装卸时间的问题吧。"},
+            {"role": "You", "en": "Sure. We understand the delay was caused by the heavy rain. Can we extend the laytime?", "zh": "好的。我们理解延误是大雨造成的。我们能延长装卸时间吗？"},
+            {"role": "Client", "en": "We can discuss it. But the charterer is pushing for demurrage.", "zh": "可以讨论。但租家正在施压要求滞期费。"}
+        ],
+        "words": [
+            {"en": "laytime", "zh": "装卸时间"}, {"en": "delay", "zh": "延误"},
+            {"en": "extend", "zh": "延长"}, {"en": "charterer", "zh": "租家"},
+            {"en": "demurrage", "zh": "滞期费"}, {"en": "negotiate", "zh": "谈判"},
+            {"en": "excellent", "zh": "优秀的"}, {"en": "issue", "zh": "问题"}
         ]
     }
 }
 
+# ========== 中文知识库 (教科书模式) ==========
+KNOWLEDGE_BASE = [
+    {
+        "id": "ch1",
+        "title": "第一章：船舶管理基础与 ISM 体系",
+        "summary": "ISM 体系强制要求船舶建立 SMS 安全管理体系。船东/管理公司需持有 DOC 证书，船舶需持有 SMC 证书，这是船舶合法营运的底线。",
+        "content": """1. 核心职能：船东或管理公司负责配员、物资补给、维护保养和保险安排。
+2. ISM Code (国际安全管理规则)：要求公司建立安全管理体系 (SMS)。
+3. DOC 与 SMC：公司需取得符合证明 (DOC)，船舶需取得安全管理证书 (SMC)。船级社或船旗国负责审核。"""
+    },
+    {
+        "id": "ch2",
+        "title": "第二章：船舶买卖 (Sale and Purchase)",
+        "summary": "二手船买卖多采用 SALEFORM 格式。2025版强化了 KYC 及托管代理（Escrow）机制，买卖双方在交船前需完成严格的检验与文件交接。",
+        "content": """1. 标准合同：最常用的是 BIMCO 的 SALEFORM 2025。
+2. 托管机制：押金（通常10%）必须交由第三方托管代理，不可直接打给卖方。
+3. 现状交付：原则上按交船时的实际状况交付 (As is, where is)，但卖方必须保证船级证书干净有效。"""
+    }
+]
 
-# ========== 页面配置 ==========
-st.set_page_config(page_title="航运商务英语 + 船舶知识", layout="wide")
+# ========== 行业资讯 ==========
+WEEKLY_MARKET = {
+    "title": "第 49 周航运市场简报",
+    "rates": "Capesize 日租金约 $43,000/天 (周涨8%)；Panamax 约 $18,500/天；Supramax 约 $16,000/天。",
+    "deals": [
+        "海岬型 'ASL OTS 2' 轮 (18.1万吨, 2012年建)，以 4850 万美元成交。",
+        "超灵便型 'GANNET BULKER' 轮 (5.78万吨, 2010年建)，以约 1625 万美元售予亚洲买家。"
+    ]
+}
 
-# ========== 初始化 session ==========
+# ========== 页面与状态 ==========
+st.set_page_config(page_title="航运英语与知识库", layout="centered")
+
 if "data" not in st.session_state:
     st.session_state.data = load_data()
-if "today_word_index" not in st.session_state:
-    st.session_state.today_word_index = 0
-if "current_tab" not in st.session_state:
-    st.session_state.current_tab = "英语学习"
 
+# 初始化左侧导航
+st.sidebar.title("🚢 航运学习中心")
+menu = st.sidebar.radio("导航", ["🎧 英语情景练习", "📚 知识库与书签", "📈 每周航运资讯", "📝 我的单词本"])
 
-# ========== 侧边栏 ==========
-st.sidebar.title("📚 学习中心")
-st.sidebar.caption(f"今天：{datetime.date.today()}")
-
-tab_options = ["英语学习", "行业知识", "学习记录"]
-choice = st.sidebar.radio("选择模块", tab_options, index=tab_options.index(st.session_state.current_tab))
-st.session_state.current_tab = choice
-
-
-# ========== 工具函数 ==========
-def get_today_day():
-    """根据本周已过去的天数决定用哪天的词，简单轮转"""
-    weekday = datetime.date.today().weekday()  # 0=周一
-    day_names = ["Day 1", "Day 2", "Day 3", "Day 3", "Day 3", "Day 3", "Day 3"]
-    return day_names[min(weekday, 6)]
-
-def record_activity(activity_type, detail):
-    record = {
-        "date": str(datetime.date.today()),
-        "time": datetime.datetime.now().strftime("%H:%M"),
-        "type": activity_type,
-        "detail": detail
-    }
-    st.session_state.data["records"].append(record)
-    save_data(st.session_state.data)
-
-
-# ============================================================
-# 模块一：英语学习
-# ============================================================
-if st.session_state.current_tab == "英语学习":
-    st.title("🚢 航运商务英语")
-    st.caption("听 → 说 → 确认。不学语法，只练能用的。")
-
-    today_day = get_today_day()
-    words = WEEK1_WORDS[today_day]
-
-    st.subheader(f"📅 今日单词（{today_day}）")
-    st.info(f"共 {len(words)} 个词。先听发音，再跟读，最后看释义。")
-
-    # 单词卡片
-    for i, w in enumerate(words):
-        with st.expander(f"{i+1}. {w['en']}  —  点击展开", expanded=(i == 0)):
-            col1, col2 = st.columns([1, 2])
-
+# ==========================================
+# 模块一：英语情景练习
+# ==========================================
+if menu == "🎧 英语情景练习":
+    st.title("🎧 每日情景练习")
+    st.caption("每天2分钟，听、说、练。")
+    
+    day_choice = st.selectbox("选择练习场景 (后续会随日期更新)", list(DAILY_DATA.keys()))
+    data = DAILY_DATA[day_choice]
+    
+    st.header(data["scene"])
+    
+    # --- 播放整段对话 ---
+    with st.expander("🔊 收听整段对话 (真人发音)", expanded=False):
+        for idx, line in enumerate(data["dialogue"]):
+            voice = "en-US-GuyNeural" if line["role"] in ["Agent", "Client"] else "en-US-JennyNeural"
+            st.markdown(f"**{line['role']}:** {line['en']}")
+            st.markdown(get_tts_audio(line['en'], voice), unsafe_allow_html=True)
+    
+    # --- 角色扮演练习 ---
+    st.markdown("---")
+    st.subheader("🎭 角色扮演训练")
+    role = st.radio("选择你要扮演的角色：", ["Agent", "Captain", "Client", "You", "任意角色"])
+    
+    st.info("进入角色后，对方的台词会显示，你的台词会隐藏。请对着麦克风说出来，录完可回放。")
+    
+    for line in data["dialogue"]:
+        if line["role"] == role:
+            st.markdown(f"🎤 **你的台词 ({line['role']}):**")
+            col1, col2 = st.columns([1, 1])
             with col1:
-                st.markdown(f"### {w['en']}")
-                # 用浏览器 TTS 朗读
-                tts_html = f"""
-                <button onclick="speak('{w['en']}')" style="margin-bottom:8px;">🔊 听单词</button>
-                <button onclick="speak('{w['example']}')" style="margin-bottom:8px;">🔊 听例句</button>
-                <script>
-                function speak(text) {{
-                    var u = new SpeechSynthesisUtterance(text);
-                    u.lang = 'en-US';
-                    u.rate = 0.9;
-                    speechSynthesis.speak(u);
-                }}
-                </script>
-                """
-                st.components.v1.html(tts_html, height=80)
-
+                if st.button(f"👀 看提示", key=f"hint_{line['en']}"):
+                    st.info(f"{line['en']} (翻译: {line['zh']})")
             with col2:
-                st.markdown(f"**中文**：{w['zh']}")
-                st.markdown(f"**例句**：*{w['example']}*")
+                st.audio_input("录音练习", key=f"rec_{line['en']}", label_visibility="collapsed")
+        else:
+            st.markdown(f"**对方 ({line['role']}):** {line['en']}")
+    
+    # --- 中文翻译置底 ---
+    st.markdown("---")
+    with st.expander("📖 查看完整中文翻译 (练完再看)", expanded=False):
+        for line in data["dialogue"]:
+            st.markdown(f"**{line['role']}:** {line['zh']}")
+            
+    # --- 核心词汇 ---
+    st.markdown("---")
+    st.subheader(f"🔑 今日核心词汇 ({len(data['words'])}个)")
+    cols = st.columns(3)
+    for i, w in enumerate(data["words"]):
+        with cols[i % 3]:
+            st.markdown(f"**{w['en']}** - {w['zh']}")
+            # 只让用户点发音，不自动生成太多音频
+            if st.button(f"🔊 听", key=f"w_{w['en']}"):
+                st.markdown(get_tts_audio(w['en']), unsafe_allow_html=True)
+                
+    # 记录单词本
+    if st.button("✅ 完成今日学习，存入单词本"):
+        today_str = str(datetime.date.today())
+        if today_str not in st.session_state.data["records"]:
+            st.session_state.data["records"][today_str] = []
+        for w in data["words"]:
+            if w['en'] not in st.session_state.data["records"][today_str]:
+                st.session_state.data["records"][today_str].append(w['en'])
+        save_data(st.session_state.data)
+        st.success("已存入今日单词本！可在左侧『我的单词本』查看。")
 
-            # 录音跟读
+# ==========================================
+# 模块二：知识库与书签
+# ==========================================
+elif menu == "📚 知识库与书签":
+    st.title("📚 行业知识库")
+    
+    # 书签与笔记
+    st.sidebar.markdown("### 🔖 我的书签")
+    saved_bookmark = st.sidebar.text_input("读到哪一章了？", value=st.session_state.data.get("bookmark", ""))
+    saved_notes = st.sidebar.text_area("个人笔记备注", value=st.session_state.data.get("notes", ""))
+    
+    if saved_bookmark != st.session_state.data.get("bookmark") or saved_notes != st.session_state.data.get("notes"):
+        st.session_state.data["bookmark"] = saved_bookmark
+        st.session_state.data["notes"] = saved_notes
+        save_data(st.session_state.data)
+        st.sidebar.success("✅ 书签已自动保存")
+        
+    if saved_bookmark:
+        st.info(f"📌 **当前书签进度：** {saved_bookmark}")
+    
+    # 展示知识库章节
+    for chapter in KNOWLEDGE_BASE:
+        with st.expander(f"📖 {chapter['title']}"):
+            st.markdown(f"**💡 核心复盘：** *{chapter['summary']}*")
             st.markdown("---")
-            st.markdown("**🎤 跟读录音**（录完后回放，自己对比）")
-            audio = st.audio_input(f"录制 {w['en']}", key=f"audio_{today_day}_{i}")
-            if audio:
-                st.audio(audio)
-                st.caption("回放你的录音，和上面的 TTS 发音对比。")
+            st.text(chapter['content'])
+            if st.button(f"标记读到这里 (设为书签)", key=f"mark_{chapter['id']}"):
+                st.session_state.data["bookmark"] = chapter['title']
+                save_data(st.session_state.data)
+                st.success("书签已更新！")
+                st.rerun()
 
-    # 每日复习答题
-    st.markdown("---")
-    st.subheader("✅ 今日复习答题")
-    st.caption("从今天学的词里随机出题。")
+# ==========================================
+# 模块三：每周航运资讯
+# ==========================================
+elif menu == "📈 每周航运资讯":
+    st.title("📈 每周航运市场简报")
+    st.markdown(f"### {WEEKLY_MARKET['title']}")
+    
+    st.subheader("💰 各船型当周租金水平")
+    st.info(WEEKLY_MARKET["rates"])
+    
+    st.subheader("🤝 二手船当周成交记录")
+    for deal in WEEKLY_MARKET["deals"]:
+        st.markdown(f"- {deal}")
 
-    if len(words) >= 4:
-        quiz_word = random.choice(words)
-        distractors = random.sample([x for x in words if x["en"] != quiz_word["en"]], 3)
-        options = [quiz_word["zh"]] + [d["zh"] for d in distractors]
-        random.shuffle(options)
-
-        answer = st.radio(f"“{quiz_word['en']}” 的意思是？", options, key=f"quiz_{datetime.date.today()}")
-        if st.button("提交答案"):
-            if answer == quiz_word["zh"]:
-                st.success("✅ 正确")
-                record_activity("英语答题", f"正确回答 {quiz_word['en']}")
-            else:
-                st.error(f"❌ 错误。正确答案是：{quiz_word['zh']}")
-                record_activity("英语答题", f"答错 {quiz_word['en']}，正确答案 {quiz_word['zh']}")
-
-    # 周末复述题（仅周末显示）
-    if datetime.date.today().weekday() >= 5:
-        st.markdown("---")
-        st.subheader("📝 周末复述答题")
-        st.markdown("""
-        **题目**：请用英语复述本周学到的航运场景。
-        要求：尽可能用上 vessel, berth, pilotage, tugboat, customs clearance, manifest 这几个词。
-        """)
-        st.markdown("**🎤 录音复述**")
-        re_audio = st.audio_input("录制你的复述", key="weekend_retell")
-        if re_audio:
-            st.audio(re_audio)
-            st.caption("回放你的复述，检查是否用上了关键词。")
-            record_activity("周末复述", "完成录音复述")
-
-
-# ============================================================
-# 模块二：行业知识
-# ============================================================
-elif st.session_state.current_tab == "行业知识":
-    st.title("📖 行业知识")
-    st.caption("中文内容。船舶管理 + 船舶买卖 + 每周行业阅读。")
-
-    # 知识卡片
-    st.subheader("📌 今日知识卡")
-    today_idx = datetime.date.today().toordinal() % len(KNOWLEDGE_CARDS)
-    card = KNOWLEDGE_CARDS[today_idx]
-    st.markdown(f"**{card['topic']}** — {card['title']}")
-    st.write(card["content"])
-
-    record_activity("知识卡阅读", card["title"])
-
-    # 本周行业阅读
-    st.markdown("---")
-    st.subheader("📰 本周行业阅读")
-    reading = WEEKLY_READING["week1"]
-    st.markdown(f"### {reading['title']}")
-    st.write(reading["summary"])
-
-    st.markdown("**理解题**")
-    for i, q in enumerate(reading["questions"]):
-        ans = st.radio(q["q"], q["options"], key=f"read_q_{i}")
-        if st.button(f"检查第 {i+1} 题", key=f"check_read_{i}"):
-            if ans == q["answer"]:
-                st.success("✅ 正确")
-            else:
-                st.error(f"❌ 正确答案：{q['answer']}")
-
-
-# ============================================================
-# 模块三：学习记录（按日期列表视图）
-# ============================================================
-elif st.session_state.current_tab == "学习记录":
-    st.title("📋 学习记录")
-    st.caption("按日期倒序排列，看看你每天学了什么。")
-
-    records = st.session_state.data.get("records", [])
-
+# ==========================================
+# 模块四：极简单词本
+# ==========================================
+elif menu == "📝 我的单词本":
+    st.title("📝 我的单词本")
+    st.caption("极简记录，按日期倒序，方便日后复习。")
+    
+    records = st.session_state.data.get("records", {})
     if not records:
-        st.info("还没有学习记录。去「英语学习」或「行业知识」完成一些任务吧。")
+        st.info("还没有记录。去『英语情景练习』完成学习并点击保存吧。")
     else:
-        # 按日期分组
-        by_date = {}
-        for r in records:
-            d = r["date"]
-            if d not in by_date:
-                by_date[d] = []
-            by_date[d].append(r)
-
-        for date_str in sorted(by_date.keys(), reverse=True):
-            items = by_date[date_str]
-            with st.expander(f"📅 {date_str}（{len(items)} 条记录）", expanded=False):
-                for item in items:
-                    st.markdown(f"- **{item['time']}** · {item['type']}：{item['detail']}")
+        # 按日期倒序排列
+        for date_str in sorted(records.keys(), reverse=True):
+            words = records[date_str]
+            st.markdown(f"#### 📅 {date_str}")
+            # 单词用逗号拼接在一行
+            st.markdown(f"{', '.join(words)}")
+            st.markdown("---")
