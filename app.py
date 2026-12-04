@@ -50,12 +50,12 @@ def get_tts_audio(text, voice="en-US-GuyNeural"):
     except Exception as e:
         return f"<p style='color:orange; font-size:12px;'>语音加载失败，请刷新。</p>"
 
-# 一键连播整段对话的音频生成
+# 一键连播整段对话的音频生成 (这里为了连贯，统一使用美音)
 @st.cache_data(show_spinner=False)
 def get_full_dialogue_audio(dialogue_list):
     try:
         full_text = " ".join([line["en"] for line in dialogue_list])
-        communicate = edge_tts.Communicate(full_text, "en-US-GuyNeural")
+        communicate = edge_tts.Communicate(full_text, "en-US-AriaNeural")
         audio_data = b""
         async def fetch():
             nonlocal audio_data
@@ -221,6 +221,17 @@ if menu == "🎧 英语情景练习":
     
     st.header(data["scene"])
     
+    # 语音角色映射字典
+    voice_mapping = {
+        "Agent": "en-US-GuyNeural",       # 美音男
+        "Captain": "en-GB-RyanNeural",    # 英音男
+        "Buyer": "en-US-JennyNeural",     # 美音女
+        "Seller": "en-GB-SoniaNeural",    # 英音女
+        "PSCO": "en-AU-WilliamNeural",    # 澳洲男
+        "Owner": "en-US-GuyNeural",       # 美音男
+        "Charterer": "en-US-AriaNeural"   # 美音女
+    }
+
     # --- 一键播放总开关 ---
     st.markdown("### 🔊 沉浸式听力")
     st.markdown(get_full_dialogue_audio(data["dialogue"]), unsafe_allow_html=True)
@@ -229,7 +240,8 @@ if menu == "🎧 英语情景练习":
     # --- 逐句精听 ---
     with st.expander("👇 展开逐句精听 (带发音和字幕)", expanded=False):
         for idx, line in enumerate(data["dialogue"]):
-            voice = "en-US-GuyNeural" if line["role"] in ["Agent", "Buyer", "PSCO", "Owner"] else "en-US-JennyNeural"
+            # 根据角色获取对应的声音
+            voice = voice_mapping.get(line["role"], "en-US-AriaNeural")
             st.markdown(f"**{line['role']}:** {line['en']}")
             st.markdown(get_tts_audio(line['en'], voice), unsafe_allow_html=True)
     
@@ -262,7 +274,7 @@ if menu == "🎧 英语情景练习":
         with cols[i % 3]:
             st.markdown(f"**{w['en']}** - {w['zh']}")
             if st.button(f"🔊 听", key=f"w_{w['en']}"):
-                st.markdown(get_tts_audio(w['en']), unsafe_allow_html=True)
+                st.markdown(get_tts_audio(w['en'], "en-US-AriaNeural"), unsafe_allow_html=True)
                 
     if st.button("✅ 完成今日学习，存入单词本"):
         today_str = str(datetime.date.today())
