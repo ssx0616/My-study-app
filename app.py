@@ -5,6 +5,7 @@ import os
 import asyncio
 import edge_tts
 import base64
+import glob
 
 # ========== 数据存储 ==========
 DATA_FILE = "learning_data.json"
@@ -87,75 +88,10 @@ DAILY_DATA = {
     }
 }
 
-# ========== 深度中文知识库 ==========
-KNOWLEDGE_BASE = [
-    {
-        "id": "ch_mgmt_1",
-        "title": "第一章：船舶管理总览与商业模式",
-        "summary": "船舶管理分为技术管理、船员管理和商务管理三大块。船东可选择自管或委托第三方管理公司。第三方通常采用 SHIPMAN 标准合同，按船舶艘数或吨位收取固定管理费。",
-        "content": """【业务如何开展】
-1. 商业模式：船舶管理公司（Ship Manager）不拥有船舶，只提供专业服务。收入来源主要是固定的管理费（Management Fee），有时也包括采购物资的佣金或船员派遣的利润。
-2. 管理分工：
-   - 技术管理（Technical Management）：负责船舶维护、坞修、备件采购、证书管理、应对船级社和PSC检查。
-   - 船员管理（Crew Management）：负责全球招募、培训、证书审核、工资发放、差旅安排。
-   - 商务管理（Commercial Management）：负责租船（揽货）、航次估算、算油、收取运费/租金、处理装卸货纠纷。
-3. 委托流程：船东寻找管理公司 -> 发出尽职调查问卷（DDQ） -> 签署 SHIPMAN 合同 -> 船舶交接给管理公司体系（SMS） -> 开始日常运营。"""
-    },
-    {
-        "id": "ch_mgmt_2",
-        "title": "第二章：船舶运营与日常执行",
-        "summary": "运营的核心是航次执行（Voyage Operations）。从接指令、港口代理安排、装卸货监控，到签发提单和处理突发事件。24/7 待命是运营的基本要求。",
-        "content": """【业务如何开展】
-1. 航次指令（Voyage Instruction）：由租家或船东发出，明确装货港、卸货港、货物种类、积载因数、运费条款（如 FILO, FIO, Liner Terms）。
-2. 港口代理（Port Agent）：负责安排引航、拖轮、靠泊、清关、船员换班、淡水补给等。代理的选择直接影响船舶在港效率。
-3. 装卸监控：运营人员需跟踪装卸速率（Loading/Discharging Rate），如果发现装货慢，需要及时发函（Letter of Protest）给租家保留索赔权利（如滞期费 Demurrage）。
-4. 单证流转：大副收据（Mate's Receipt） -> 提单（B/L） -> 舱单（Manifest）。如遇货损，需在单据上批注（Clausing）。"""
-    },
-    {
-        "id": "ch_mgmt_3",
-        "title": "第三章：船舶机务与修船管理",
-        "summary": "机务管理负责船舶的适航性。核心节点包括：年度检验（Annual Survey）、中间检验（Intermediate Survey）和特检坞修（Special Survey / Dry Docking，通常每5年一次）。",
-        "content": """【业务如何开展】
-1. 备件与物料采购：结合船舶库存（PMS系统）和航次计划，在全球各港口安排备件转运（Spare Parts Delivery）。
-2. 坞修工程（Dry Docking）：提前半年制定坞修计划（Specification），寻找船厂询价，安排进坞时间，控制预算和修船期。
-3. 预防性维护：处理突发机损事故（如主机故障），联系原厂（OEM）工程师，协调修船港口和抢修时间。
-4. 公约合规：应对环保新规（如压载水处理系统 BWMS 安装、低硫燃油合规、EEXI/CII 碳强度指标评估）。"""
-    },
-    {
-        "id": "ch_snp_1",
-        "title": "第四章：船舶买卖（二手船）流程概述",
-        "summary": "二手船买卖通常通过经纪人（Broker）撮合。核心流程为：询盘->报盘->验船->签约（MoA）->支付定金->交接。MoA通常采用 SALEFORM 格式。",
-        "content": """【业务如何开展】
-1. 买卖途径：主要通过国际船舶经纪公司（如 Braemar, Clarksons）。Broker 收取成交价 1%-2% 的佣金（双方各付一半）。
-2. 初步接触与报盘：买方提出需求（船型、吨位、船龄、预算）-> 卖方发船舶规范（Firm Offer）-> 买方发出意向（Indication）-> 洽谈价格。
-3. 验船（Inspection）：分为初步外观检查（Walk-on inspection）和水下检验（Underwater inspection/diving）。买方还会审查船级社记录（Class records）。
-4. 签署合同：达成一致后，签署 MoA。买方通常在 3 个银行工作日内支付 10% 的定金到第三方托管账户。"""
-    },
-    {
-        "id": "ch_snp_2",
-        "title": "第五章：二手船交接（Delivery）实务",
-        "summary": "交接是买卖的终点。核心是准备交接协议（Protocol of Delivery and Acceptance, PDA），完成船款结算（含燃油和备件核算），并完成实体交接。",
-        "content": """【业务如何开展】
-1. 卖方准备：发交船通知（Notice of Readiness），确保证书有效，清理债务（无船舶优先权）。
-2. 燃油与备件核算：交船时船上剩余燃油（Bunkers）、未开封的润滑油、备件等，买方需按约定价格（通常是交船地市价）折现买下。
-3. 船舶交接文件：PDA 是证明双方交接完成的法律文件。同时签署卖契（Bill of Sale），卖方注销原船籍，买方登记新船籍。
-4. 船员安排：卖方船员下船，买方（或新管理公司）安排的接船船员上船，通常会有几天的重叠期进行熟悉（Handover）。"""
-    },
-    {
-        "id": "ch_snp_3",
-        "title": "第六章：SALEFORM 2025 核心变化与合规",
-        "summary": "2025版重点更新了第三方托管账户（Escrow）机制，将定金保护提升到新高度，并强制加入了针对 KYC 和反洗钱（AML）的合规要求。",
-        "content": """【业务如何开展】
-1. 托管机制升级：以前定金直接打给卖方或双方律师，现在必须使用专业的第三方托管代理（Escrow Agent）。如果卖方违约，买方可以通过托管机制快速拿回定金，避免了跨国诉讼。
-2. 付款流程：提供了三种付款方案（如分阶段付款），必须在 MoA 签署时同时确定托管协议。
-3. KYC与制裁条款：交易双方必须及时提供实际控制人信息和反洗钱文件，如果涉及受制裁实体或国家，交易将被合法终止。"""
-    }
-]
-
 # ========== 行业资讯 ==========
 WEEKLY_MARKET = {
-    "title": "第 49 周航运市场简报",
-    "rates": "Capesize 日租金约 $43,000/天 (周涨8%)；Panamax 约 $18,500/天；Supramax 约 $16,000/天。",
+    "title": "本周航运市场简报",
+    "rates": "Capesize 日租金约 $43,000/天；Panamax 约 $18,500/天；Supramax 约 $16,000/天。",
     "deals": [
         "海岬型 'ASL OTS 2' 轮 (18.1万吨, 2012年建)，以 4850 万美元成交。",
         "超灵便型 'GANNET BULKER' 轮 (5.78万吨, 2010年建)，以约 1625 万美元售予亚洲买家。"
@@ -230,11 +166,12 @@ if menu == "🎧 英语情景练习":
         st.success("已存入今日单词本！")
 
 # ==========================================
-# 模块二：知识库与书签
+# 模块二：知识库与书签 (动态读取文件夹)
 # ==========================================
 elif menu == "📚 知识库与书签":
     st.title("📚 行业知识库")
     
+    # 书签与笔记 (侧边栏)
     st.sidebar.markdown("### 🔖 我的书签")
     saved_bookmark = st.sidebar.text_input("读到哪一章了？", value=st.session_state.data.get("bookmark", ""))
     saved_notes = st.sidebar.text_area("个人笔记备注", value=st.session_state.data.get("notes", ""))
@@ -248,16 +185,26 @@ elif menu == "📚 知识库与书签":
     if saved_bookmark:
         st.info(f"📌 **当前书签进度：** {saved_bookmark}")
     
-    for chapter in KNOWLEDGE_BASE:
-        with st.expander(f"📖 {chapter['title']}"):
-            st.markdown(f"**💡 核心复盘：** *{chapter['summary']}*")
-            st.markdown("---")
-            st.markdown(chapter['content'])
-            if st.button(f"标记读到这里 (设为书签)", key=f"mark_{chapter['id']}"):
-                st.session_state.data["bookmark"] = chapter['title']
-                save_data(st.session_state.data)
-                st.success("书签已更新！")
-                st.rerun()
+    # 核心：自动读取 knowledge 文件夹下的 .md 文件
+    md_files = glob.glob("knowledge/*.md")
+    
+    if not md_files:
+        st.warning("未找到知识库内容。请确保在 GitHub 仓库中创建了 `knowledge` 文件夹，并放入 `.md` 文件。")
+    else:
+        md_files.sort() # 按文件名排序
+        for filepath in md_files:
+            filename = os.path.basename(filepath)
+            with open(filepath, "r", encoding="utf-8") as f:
+                content = f.read()
+                
+            # 用文件名作为章节标题
+            with st.expander(f"📖 {filename}", expanded=False):
+                st.markdown(content)
+                if st.button(f"标记读到这里", key=f"mark_{filename}"):
+                    st.session_state.data["bookmark"] = filename
+                    save_data(st.session_state.data)
+                    st.success("书签已更新！")
+                    st.rerun()
 
 # ==========================================
 # 模块三：每周航运资讯
@@ -278,7 +225,6 @@ elif menu == "📈 每周航运资讯":
 # ==========================================
 elif menu == "📝 我的单词本":
     st.title("📝 我的单词本")
-    st.caption("极简记录，按日期倒序，方便日后复习。")
     
     records = st.session_state.data.get("records", {})
     
