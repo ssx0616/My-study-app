@@ -50,6 +50,24 @@ def get_tts_audio(text, voice="en-US-GuyNeural"):
     except Exception as e:
         return f"<p style='color:orange; font-size:12px;'>语音加载失败，请刷新。</p>"
 
+# 一键连播整段对话的音频生成
+@st.cache_data(show_spinner=False)
+def get_full_dialogue_audio(dialogue_list):
+    try:
+        full_text = " ".join([line["en"] for line in dialogue_list])
+        communicate = edge_tts.Communicate(full_text, "en-US-GuyNeural")
+        audio_data = b""
+        async def fetch():
+            nonlocal audio_data
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    audio_data += chunk["data"]
+        asyncio.run(fetch())
+        b64 = base64.b64encode(audio_data).decode()
+        return f'<audio controls src="data:audio/mp3;base64,{b64}" style="height: 40px; width: 100%;"></audio>'
+    except Exception as e:
+        return f"<p style='color:orange; font-size:12px;'>整段语音加载失败，请刷新。</p>"
+
 # ========== 英语学习数据 (Week 1) ==========
 DAILY_DATA = {
     "Day 1": {
@@ -203,7 +221,13 @@ if menu == "🎧 英语情景练习":
     
     st.header(data["scene"])
     
-    with st.expander("🔊 收听整段对话 (真人发音)", expanded=False):
+    # --- 一键播放总开关 ---
+    st.markdown("### 🔊 沉浸式听力")
+    st.markdown(get_full_dialogue_audio(data["dialogue"]), unsafe_allow_html=True)
+    
+    st.markdown("---")
+    # --- 逐句精听 ---
+    with st.expander("👇 展开逐句精听 (带发音和字幕)", expanded=False):
         for idx, line in enumerate(data["dialogue"]):
             voice = "en-US-GuyNeural" if line["role"] in ["Agent", "Buyer", "PSCO", "Owner"] else "en-US-JennyNeural"
             st.markdown(f"**{line['role']}:** {line['en']}")
@@ -256,7 +280,6 @@ if menu == "🎧 英语情景练习":
 elif menu == "📚 知识库与书签":
     st.title("📚 行业知识库")
     
-    # 书签与笔记 (侧边栏)
     st.sidebar.markdown("### 🔖 我的书签")
     saved_bookmark = st.sidebar.text_input("读到哪一章了？", value=st.session_state.data.get("bookmark", ""))
     saved_notes = st.sidebar.text_area("个人笔记备注", value=st.session_state.data.get("notes", ""))
@@ -270,23 +293,20 @@ elif menu == "📚 知识库与书签":
     if saved_bookmark:
         st.info(f"📌 **当前书签进度：** {saved_bookmark}")
     
-    # 核心：自动读取 knowledge 文件夹下的 .md 文件，并排序
     md_files = glob.glob("knowledge/*.md")
     
     if not md_files:
         st.warning("未找到知识库内容。请确保在 GitHub 仓库中创建了 `knowledge` 文件夹，并放入 `.md` 文件。")
     else:
-        md_files.sort() # 按文件名顺序（01, 02, 03...）排序
+        md_files.sort() 
         for filepath in md_files:
             filename = os.path.basename(filepath)
-            # 去掉 .md 后缀作为标题显示
             title = filename.replace(".md", "")
             
             with open(filepath, "r", encoding="utf-8") as f:
                 content = f.read()
                 
             with st.expander(f"📖 {title}", expanded=False):
-                # 渲染 Markdown 排版，大标题、加粗都能显示
                 st.markdown(content)
                 if st.button(f"标记读到这里", key=f"mark_{filename}"):
                     st.session_state.data["bookmark"] = title
