@@ -235,13 +235,25 @@ elif menu == "📝 我的单词本":
     st.caption("极简记录，按日期倒序，方便日后复习。")
     
     records = st.session_state.data.get("records", {})
+        records = st.session_state.data.get("records", {})
+    
+    # 兼容性修复：防止云端把字典变成列表
+    if isinstance(records, list):
+        records = {}
+        st.session_state.data["records"] = {}
+
     if not records:
         st.info("还没有记录。去『英语情景练习』完成学习并点击保存吧。")
     else:
-        # 按日期倒序排列
-        for date_str in sorted(records.keys(), reverse=True):
-            words = records[date_str]
-            st.markdown(f"#### 📅 {date_str}")
-            # 单词用逗号拼接在一行
-            st.markdown(f"{', '.join(words)}")
-            st.markdown("---")
+        try:
+            # 按日期倒序排列
+            for date_str in sorted(records.keys(), reverse=True):
+                words = records[date_str]
+                st.markdown(f"#### 📅 {date_str}")
+                if isinstance(words, list):
+                    st.markdown(f"{', '.join(words)}")
+                else:
+                    st.markdown(f"{words}")
+                st.markdown("---")
+        except Exception as e:
+            st.error(f"数据读取异常，请尝试点击「完成今日学习」重新保存。错误：{e}")
