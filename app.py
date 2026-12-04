@@ -34,39 +34,43 @@ def save_data(data):
         st.error(f"数据保存失败: {e}")
 
 # ========== 语音生成工具 (Edge TTS) ==========
+# 核心：单句生成工具
+async def _generate_single_audio_async(text, voice):
+    communicate = edge_tts.Communicate(text, voice)
+    audio_data = b""
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_data += chunk["data"]
+    return audio_data
+
 @st.cache_data(show_spinner=False)
 def get_tts_audio(text, voice="en-US-GuyNeural"):
     try:
-        communicate = edge_tts.Communicate(text, voice)
-        audio_data = b""
-        async def fetch():
-            nonlocal audio_data
-            async for chunk in communicate.stream():
-                if chunk["type"] == "audio":
-                    audio_data += chunk["data"]
-        asyncio.run(fetch())
+        audio_data = asyncio.run(_generate_single_audio_async(text, voice))
         b64 = base64.b64encode(audio_data).decode()
         return f'<audio controls src="data:audio/mp3;base64,{b64}" style="height: 35px; width: 100%;"></audio>'
     except Exception as e:
         return f"<p style='color:orange; font-size:12px;'>语音加载失败，请刷新。</p>"
 
-# 一键连播整段对话的音频生成 (这里为了连贯，统一使用美音)
+# 核心：多角色混音连播工具
 @st.cache_data(show_spinner=False)
-def get_full_dialogue_audio(dialogue_list):
+def get_mixed_dialogue_audio(dialogue_list, voice_mapping):
+    async def _fetch_mixed():
+        full_audio = b""
+        for line in dialogue_list:
+            voice = voice_mapping.get(line["role"], "en-US-AriaNeural")
+            audio_chunk = await _generate_single_audio_async(line["en"], voice)
+            full_audio += audio_chunk
+        return full_audio
+
     try:
-        full_text = " ".join([line["en"] for line in dialogue_list])
-        communicate = edge_tts.Communicate(full_text, "en-US-AriaNeural")
-        audio_data = b""
-        async def fetch():
-            nonlocal audio_data
-            async for chunk in communicate.stream():
-                if chunk["type"] == "audio":
-                    audio_data += chunk["data"]
-        asyncio.run(fetch())
+        # 同步执行异步任务
+        audio_data = asyncio.run(_fetch_mixed())
         b64 = base64.b64encode(audio_data).decode()
         return f'<audio controls src="data:audio/mp3;base64,{b64}" style="height: 40px; width: 100%;"></audio>'
     except Exception as e:
-        return f"<p style='color:orange; font-size:12px;'>整段语音加载失败，请刷新。</p>"
+        return f"<p style='color:orange; font-size:12px;'>混音合成失败，请刷新重试。</p>"
+
 
 # ========== 英语学习数据 (Week 1) ==========
 DAILY_DATA = {
@@ -232,15 +236,16 @@ if menu == "🎧 英语情景练习":
         "Charterer": "en-US-AriaNeural"   # 美音女
     }
 
-    # --- 一键播放总开关 ---
-    st.markdown("### 🔊 沉浸式听力")
-    st.markdown(get_full_dialogue_audio(data["dialogue"]), unsafe_allow_html=True)
+    # --- 一键播放总开关（多角色混音） ---
+    st.markdown("### 🔊 沉浸式听力 (多角色版)")
+    st.caption("⏳ 首次点击生成约需 10-15 秒，合成后即可顺畅播放。")
+    # 将数据传入混音生成函数
+    st.markdown(get_mixed_dialogue_audio(data["dialogue"], voice_mapping), unsafe_allow_html=True)
     
     st.markdown("---")
     # --- 逐句精听 ---
     with st.expander("👇 展开逐句精听 (带发音和字幕)", expanded=False):
         for idx, line in enumerate(data["dialogue"]):
-            # 根据角色获取对应的声音
             voice = voice_mapping.get(line["role"], "en-US-AriaNeural")
             st.markdown(f"**{line['role']}:** {line['en']}")
             st.markdown(get_tts_audio(line['en'], voice), unsafe_allow_html=True)
