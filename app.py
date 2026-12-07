@@ -4,6 +4,7 @@ import json
 import os
 import asyncio
 import edge_tts
+from streamlit.components.v1 import html
 import base64
 import glob
 import importlib.util
@@ -133,7 +134,22 @@ if menu == "🎧 英语情景练习":
 
         st.markdown("### 🔊 沉浸式听力 (慢速版)")
         st.caption("⏳ 首次点击生成约需 10-15 秒，合成后即可顺畅播放。")
-        st.markdown(get_mixed_dialogue_audio(data["dialogue"], voice_mapping), unsafe_allow_html=True)
+                # 浏览器原生 TTS 一键连播
+        js_full_text = " ".join([line["en"] for line in data["dialogue"]])
+        full_tts_html = f"""
+        <button onclick="speakFull()" style="padding:10px 20px; font-size:16px; background-color:#4CAF50; color:white; border:none; border-radius:5px; cursor:pointer;">
+        🔊 播放整段对话 (浏览器发音)
+        </button>
+        <script>
+        function speakFull() {{
+            var u = new SpeechSynthesisUtterance("{js_full_text}");
+            u.lang = 'en-US';
+            u.rate = 0.85;
+            speechSynthesis.speak(u);
+        }}
+        </script>
+        """
+        html(full_tts_html, height=60)
         
         st.markdown("---")
         with st.expander("👇 展开逐句精听 (带发音和中文)", expanded=False):
@@ -141,7 +157,20 @@ if menu == "🎧 英语情景练习":
                 voice = voice_mapping.get(line["role"], "en-US-AriaNeural-Slow")
                 st.markdown(f"**{line['role']}:** {line['en']}")
                 st.markdown(f"<span style='color:gray; font-size:14px;'>{line['zh']}</span>", unsafe_allow_html=True)
-                st.markdown(get_tts_audio(line['en'], voice), unsafe_allow_html=True)
+                                line_tts_html = f"""
+                <button onclick="speakLine()" style="padding:5px 10px; font-size:14px; background-color:#007BFF; color:white; border:none; border-radius:3px; cursor:pointer;">
+                🔊 听这句
+                </button>
+                <script>
+                function speakLine() {{
+                    var u = new SpeechSynthesisUtterance("{line['en']}");
+                    u.lang = 'en-US';
+                    u.rate = 0.85;
+                    speechSynthesis.speak(u);
+                }}
+                </script>
+                """
+                html(line_tts_html, height=40)
         
         st.markdown("---")
         st.subheader("🎭 角色扮演训练 (盲听模式)")
