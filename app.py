@@ -5,6 +5,7 @@ import json
 import os
 import glob
 import importlib.util
+import urllib.parse
 
 # ========== 数据存储 ==========
 DATA_FILE = "learning_data.json"
@@ -32,22 +33,127 @@ def save_data(data):
     except Exception as e:
         st.error(f"数据保存失败: {e}")
 
-# ========== 浏览器 TTS 语音生成工具 ==========
-def get_browser_tts_html(text, rate=0.85, btn_text="🔊 播放", btn_color="#007BFF"):
-    """使用浏览器内置的语音引擎，无需联网请求外部 API"""
-    # 转义引号，防止 JS 报错
+# ========== 终极混音播放器 (前端合成) ==========
+def get_full_mixed_audio_player(dialogue_list):
+    # 构建 JS 数组，包含每句话和对应的角色音高、语速
+    js_lines = []
+    for line in dialogue_list:
+        role = line["role"]
+        text = line["en"].replace('"', '\\"').replace("'", "\\'").replace("\n", " ")
+        
+        # 利用前端参数模拟不同角色的声音：pitch(音高), rate(语速)
+        pitch = 1.0
+        rate = 0.85 # 统一慢速
+        if role in ["Agent", "Owner"]:
+            pitch = 0.9  # 男声低沉
+        elif role == "Captain":
+            pitch = 0.8  # 船长更粗犷
+            rate = 0.8   # 船长语速更慢
+        elif role in ["Buyer", "Charterer"]:
+            pitch = 1.2  # 女声偏高
+        elif role == "Seller":
+            pitch = 1.1  # 英音女声
+            rate = 0.9
+        elif role == "PSCO":
+            pitch = 0.85 # 检查官冷酷
+        
+        js_lines.append(f'{{text: "{text}", pitch: {pitch}, rate: {rate}}}')
+    
+    js_array_str = ", ".join(js_lines)
+    
+    html_code = f"""
+    <div style="font-family: sans-serif;">
+        <audio id="player" controls style="width: 100%; height: 40px;"></audio>
+        <p id="status" style="font-size: 12px; color: gray; margin-top: 5px;">状态：准备就绪，点击播放</p>
+    </div>
+    <script>
+        var lines = [{js_array_str}];
+        var currentLine = 0;
+        var isPlaying = false;
+        var player = document.getElementById("player");
+        var statusText = document.getElementById("status");
+
+        function playNext() {{
+            if (currentLine >= lines.length) {{
+                statusText.innerText = "状态：播放完毕";
+                isPlaying = false;
+                currentLine = 0;
+                return;
+            }}
+            
+            var line = lines[currentLine];
+            var utterance = new SpeechSynthesisUtterance(line.text);
+            utterance.lang = 'en-US';
+            utterance.rate = line.rate;
+            utterance.pitch = line.pitch;
+            
+            // 模拟进度条
+            player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+            player.play();
+            statusText.innerText = `状态：正在播放第 ${{currentLine + 1}} 句 / 共 ${{lines.length}} 句`;
+            
+            utterance.onend = function() {{
+                if (isPlaying) {{
+                    currentLine++;
+                    playNext();
+                }}
+            }};
+            
+            window.speechSynthesis.speak(utterance);
+        }}
+
+        player.onplay = function() {{
+            if (!isPlaying) {{
+                isPlaying = true;
+                if (currentLine >= lines.length) currentLine = 0;
+                playNext();
+            }}
+        }};
+
+        player.onpause = function() {{
+            isPlaying = false;
+            window.speechSynthesis.cancel();
+            statusText.innerText = "状态：已暂停";
+        }};
+        
+        player.onended = function() {{
+             // 防止原生 audio 结束干扰
+        }};
+    </script>
+    """
+    return html_code
+
+# ========== 单句发音按钮 ==========
+def get_line_tts_html(text):
     safe_text = text.replace('"', '\\"').replace("'", "\\'").replace("\n", " ")
     html_code = f"""
-    <button onclick="speakText()" style="padding:6px 12px; font-size:14px; background-color:{btn_color}; color:white; border:none; border-radius:5px; cursor:pointer; margin-bottom: 5px;">
-        {btn_text}
+    <button onclick="speakText()" style="padding:4px 10px; font-size:13px; background-color:#007BFF; color:white; border:none; border-radius:4px; cursor:pointer;">
+        🔊 听这句
     </button>
     <script>
     function speakText() {{
-        // 停止当前正在播放的声音
         window.speechSynthesis.cancel();
         var u = new SpeechSynthesisUtterance("{safe_text}");
         u.lang = 'en-US';
-        u.rate = {rate};
+        u.rate = 0.85;
+        window.speechSynthesis.speak(u);
+    }}
+    </script>
+    """
+    return html_code
+
+def get_word_tts_html(text):
+    safe_text = text.replace('"', '\\"').replace("'", "\\'")
+    html_code = f"""
+    <button onclick="speakText()" style="padding:6px 12px; font-size:14px; background-color:#f0f2f6; color:#31333F; font-weight:bold; border:none; border-radius:5px; cursor:pointer; width: 100%; text-align: left;">
+        {text}
+    </button>
+    <script>
+    function speakText() {{
+        window.speechSynthesis.cancel();
+        var u = new SpeechSynthesisUtterance("{safe_text}");
+        u.lang = 'en-US';
+        u.rate = 0.85;
         window.speechSynthesis.speak(u);
     }}
     </script>
@@ -107,11 +213,10 @@ if menu == "🎧 英语情景练习":
         st.header(data["scene"])
         
         # --- 沉浸式听力 ---
-        st.markdown("### 🔊 沉浸式听力 (浏览器慢速版)")
+        st.markdown("### 🔊 沉浸式听力 (多角色进度条版)")
+        st.caption("点击播放键，系统将按顺序切换不同角色语音。由于浏览器限制，进度条仅表示已播放/暂停状态。")
         
-        full_text = " ".join([line["en"] for line in data["dialogue"]])
-        full_btn_html = get_browser_tts_html(full_text, rate=0.85, btn_text="▶️ 播放整段对话", btn_color="#4CAF50")
-        components.html(full_btn_html, height=60)
+        components.html(get_full_mixed_audio_player(data["dialogue"]), height=100)
         
         st.markdown("---")
         
@@ -121,9 +226,8 @@ if menu == "🎧 英语情景练习":
                 st.markdown(f"**{line['role']}:** {line['en']}")
                 st.markdown(f"<span style='color:gray; font-size:14px;'>{line['zh']}</span>", unsafe_allow_html=True)
                 
-                # 每句的发音按钮
-                line_btn_html = get_browser_tts_html(line['en'], rate=0.85, btn_text="🔊 听这句", btn_color="#007BFF")
-                components.html(line_btn_html, height=45)
+                line_btn_html = get_line_tts_html(line['en'])
+                components.html(line_btn_html, height=40)
                 st.markdown("<br>", unsafe_allow_html=True)
         
         st.markdown("---")
@@ -150,10 +254,7 @@ if menu == "🎧 英语情景练习":
         cols = st.columns(3)
         for i, w in enumerate(data['words']):
             with cols[i % 3]:
-                # 点击英文单词发音
-                word_btn_html = get_browser_tts_html(w['en'], rate=0.85, btn_text=w['en'], btn_color="#f0f2f6")
-                # 修改字体颜色以适应浅色按钮
-                word_btn_html = word_btn_html.replace('color:white;', 'color:#31333F; font-weight:bold;')
+                word_btn_html = get_word_tts_html(w['en'])
                 components.html(word_btn_html, height=40)
                 st.caption(f"↳ {w['zh']}")
                     
