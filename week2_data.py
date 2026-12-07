@@ -1,6 +1,6 @@
 WEEK_DATA = {
     "Week 2 - Day 1": {
-        "scene": "航次估算争议 (Voyage Estimation Dispute)",
+        "scene": "航次估算与运费谈判 (Voyage Estimation & Freight Negotiation)",
         "dialogue": [
             {"role": "Charterer", "en": "We need to fix the freight rate for the iron ore shipment from Brazil to China. We offer 25 dollars per ton.", "zh": "我们需要确定从巴西到中国的铁矿石运费。我们出价每吨25美元。"},
             {"role": "Owner", "en": "25 dollars is too low. The fuel price has increased significantly, and the Panama Canal transit is very expensive now.", "zh": "25美元太低了。燃油价格大幅上涨，而且现在巴拿马运河的过境费非常昂贵。"},
@@ -12,10 +12,12 @@ WEEK_DATA = {
             {"role": "Owner", "en": "Agreed. We will issue the charter party draft by this afternoon. Please review and confirm.", "zh": "同意。我们会在今天下午出具租船合同草稿。请审阅并确认。"}
         ],
         "words": [
-            {"en": "freight rate", "zh": "运费率"}, {"en": "iron ore", "zh": "铁矿石"},
-            {"en": "transit", "zh": "过境/通行"}, {"en": "market index", "zh": "市场指数"},
-            {"en": "downward trend", "zh": "下降趋势"}, {"en": "regular customer", "zh": "老客户/常客"},
-            {"en": "deadfreight", "zh": "亏舱费"}, {"en": "charter party draft", "zh": "租船合同草稿"}
+            {"en": "negotiate", "zh": "谈判/协商"}, {"en": "increase", "zh": "增加/上涨"},
+            {"en": "guarantee", "zh": "保证/担保"}, {"en": "consider", "zh": "考虑"},
+            {"en": "issue", "zh": "出具/发布"}, {"en": "review", "zh": "审阅/检查"},
+            {"en": "confirm", "zh": "确认"}, {"en": "offer", "zh": "报价/提供"},
+            {"en": "freight rate", "zh": "运费率"}, {"en": "downward trend", "zh": "下降趋势"},
+            {"en": "deadfreight", "zh": "亏舱费"}, {"en": "demurrage", "zh": "滞期费"}
         ]
     },
     "Week 2 - Day 2": {
@@ -31,10 +33,12 @@ WEEK_DATA = {
             {"role": "Captain", "en": "I will record the facts as they happened. Please ensure the surveyor arrives within two hours so we can start the repair.", "zh": "我会如实记录事实。请确保验船师在2小时内到达，以便我们开始修理。"}
         ],
         "words": [
-            {"en": "shore crane", "zh": "岸桥"}, {"en": "steel coil", "zh": "钢卷"},
-            {"en": "deck plating", "zh": "甲板板面"}, {"en": "Letter of Protest", "zh": "抗议信"},
-            {"en": "stevedore", "zh": "装卸工/码头工人"}, {"en": "independent report", "zh": "独立报告"},
-            {"en": "hydraulic failure", "zh": "液压故障"}, {"en": "mechanical failure", "zh": "机械故障"}
+            {"en": "injure", "zh": "受伤/损害"}, {"en": "issue", "zh": "签发/出具"},
+            {"en": "protect", "zh": "保护"}, {"en": "claim", "zh": "索赔/声称"},
+            {"en": "take responsibility", "zh": "承担责任"}, {"en": "record", "zh": "记录"},
+            {"en": "ensure", "zh": "确保/保证"}, {"en": "arrive", "zh": "到达"},
+            {"en": "shore crane", "zh": "岸桥"}, {"en": "deck plating", "zh": "甲板板面"},
+            {"en": "Letter of Protest", "zh": "抗议信"}, {"en": "hydraulic failure", "zh": "液压故障"}
         ]
     },
     "Week 2 - Day 3": {
@@ -49,10 +53,12 @@ WEEK_DATA = {
             {"role": "Master", "en": "Understood. Please send the authorization letter as soon as possible. The engineers are ready to work overnight.", "zh": "明白。请尽快发来授权信。轮机员们已经准备好熬夜干活了。"}
         ],
         "words": [
-            {"en": "fuel pump", "zh": "燃油泵"}, {"en": "stuck in customs", "zh": "卡在海关"},
-            {"en": "HS Code", "zh": "海关编码"}, {"en": "original invoice", "zh": "原始发票"},
-            {"en": "import duty", "zh": "进口关税"}, {"en": "ship's stores", "zh": "船舶物料"},
-            {"en": "customs valuation", "zh": "海关估价"}, {"en": "urgent release", "zh": "紧急放行"}
+            {"en": "suspect", "zh": "怀疑"}, {"en": "charge", "zh": "收费/指控"},
+            {"en": "declare", "zh": "申报/声明"}, {"en": "accept", "zh": "接受"},
+            {"en": "contact", "zh": "联系"}, {"en": "cancel", "zh": "取消"},
+            {"en": "apply for", "zh": "申请"}, {"en": "install", "zh": "安装"},
+            {"en": "stuck in customs", "zh": "卡在海关"}, {"en": "import duty", "zh": "进口关税"},
+            {"en": "urgent release", "zh": "紧急放行"}, {"en": "authorization letter", "zh": "授权信"}
         ]
     },
     "Week 2 - Day 4": {
@@ -67,10 +73,12 @@ WEEK_DATA = {
             {"role": "P&I Surveyor", "en": "I will document everything for the P&I Club. You must report this to the port state control and the flag state immediately. Hiding it will cause bigger trouble.", "zh": "我会为保赔协会记录一切。你们必须立刻向港口国监督和船旗国报告。隐瞒会带来更大的麻烦。"}
         ],
         "words": [
-            {"en": "oil sheen", "zh": "油膜/水面浮油"}, {"en": "bilge discharge", "zh": "舱底水排放"},
-            {"en": "Oil Water Separator", "zh": "油水分离器"}, {"en": "mooring winch", "zh": "系泊绞车"},
-            {"en": "hydraulic pipe", "zh": "液压管"}, {"en": "absorbent pads", "zh": "吸油毡"},
-            {"en": "P&I Club", "zh": "保赔协会"}, {"en": "flag state", "zh": "船旗国"}
+            {"en": "notice", "zh": "注意到"}, {"en": "strictly follow", "zh": "严格遵守"},
+            {"en": "notify", "zh": "通知"}, {"en": "board", "zh": "登船/上船"},
+            {"en": "leak", "zh": "泄漏"}, {"en": "crack", "zh": "裂缝/破裂"},
+            {"en": "shut down", "zh": "关闭/停机"}, {"en": "deploy", "zh": "部署/使用"},
+            {"en": "document", "zh": "记录/证明"}, {"en": "hide", "zh": "隐藏"},
+            {"en": "oil sheen", "zh": "油膜/水面浮油"}, {"en": "bilge discharge", "zh": "舱底水排放"}
         ]
     },
     "Week 2 - Day 5": {
@@ -86,10 +94,12 @@ WEEK_DATA = {
             {"role": "Seller", "en": "Let's wait for the surveyor's report. If they are class conditions, we will fix them immediately. We want to close this deal smoothly.", "zh": "我们等验船师的报告吧。如果确实是船级批注，我们会立刻修复。我们希望能顺利完成这笔交易。"}
         ],
         "words": [
-            {"en": "pre-delivery inspection", "zh": "交船前检验"}, {"en": "deficiencies", "zh": "缺陷"},
-            {"en": "accommodation area", "zh": "生活区"}, {"en": "emergency generator", "zh": "应急发电机"},
-            {"en": "fire dampers", "zh": "防火风闸"}, {"en": "as is, where is", "zh": "现状、原地"},
-            {"en": "class certificate", "zh": "船级证书"}, {"en": "reject the delivery", "zh": "拒绝接船"}
+            {"en": "complete", "zh": "完成"}, {"en": "fail to", "zh": "未能/无法"},
+            {"en": "seize", "zh": "卡死/抓住"}, {"en": "repair", "zh": "修理"},
+            {"en": "affect", "zh": "影响"}, {"en": "clear", "zh": "清除/结清"},
+            {"en": "confirm", "zh": "确认"}, {"en": "reject", "zh": "拒绝"},
+            {"en": "fix", "zh": "修复/解决"}, {"en": "close a deal", "zh": "达成交易/完成交易"},
+            {"en": "pre-delivery inspection", "zh": "交船前检验"}, {"en": "fire dampers", "zh": "防火风闸"}
         ]
     }
 }
