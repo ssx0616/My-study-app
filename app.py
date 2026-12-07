@@ -8,6 +8,8 @@ import edge_tts
 import base64
 import glob
 import importlib.util
+import urllib.request
+import urllib.parse
 
 # ========== 数据存储 ==========
 DATA_FILE = "learning_data.json"
@@ -46,7 +48,6 @@ async def _generate_single_audio_async(text, voice):
 
 @st.cache_data(show_spinner=False)
 def get_tts_audio(text, voice="en-US-GuyNeural"):
-    """获取单句发音（带播放条）"""
     try:
         audio_data = asyncio.run(_generate_single_audio_async(text, voice))
         b64 = base64.b64encode(audio_data).decode()
@@ -56,26 +57,21 @@ def get_tts_audio(text, voice="en-US-GuyNeural"):
 
 @st.cache_data(show_spinner=False)
 def get_mixed_dialogue_audio(dialogue_list, voice_mapping):
-    """获取多角色混音整段发音（带播放条）"""
     async def _fetch_mixed():
         full_audio = b""
         for line in dialogue_list:
             voice = voice_mapping.get(line["role"], "en-US-AriaNeural")
-            # 这里加入 0.9 倍速，通过 SSML 无法直接控制 Edge TTS 的原生速度，
-            # 但我们可以通过后续前端播放器控制，这里先生成正常语速。
             audio_chunk = await _generate_single_audio_async(line["en"], voice)
             full_audio += audio_chunk
         return full_audio
     try:
         audio_data = asyncio.run(_fetch_mixed())
         b64 = base64.b64encode(audio_data).decode()
-        # 前端限制语速为 0.9 (通过 JS 控制)，并加上进度条
         return f'''
         <audio id="fullPlayer" controls src="data:audio/mp3;base64,{b64}" style="height: 40px; width: 100%;" onloadedmetadata="this.playbackRate = 0.9;"></audio>
         '''
     except Exception as e:
         return f"<p style='color:orange; font-size:12px;'>混音合成失败，可能是网络原因，请刷新重试。</p>"
-
 
 # ========== 核心：动态加载所有周的数据 ==========
 def load_all_weeks():
@@ -113,7 +109,7 @@ if "data" not in st.session_state:
     st.session_state.data = load_data()
 
 st.sidebar.title("🚢 航运学习中心")
-menu = st.sidebar.radio("导航", ["🎧 英语情景练习", "📚 知识库与书签", "📈 每周航运资讯", "📝 我的单词本"])
+menu = st.sidebar.radio("导航", ["🎧 英语情景练习", "📖 随查词典", "📚 知识库与书签", "📈 每周航运资讯", "📝 我的单词本"])
 
 # ==========================================
 # 模块一：英语情景练习
@@ -129,26 +125,18 @@ if menu == "🎧 英语情景练习":
         
         st.header(data["scene"])
         
-        # 全部使用微软云端原声音色
         voice_mapping = {
-            "Agent": "en-US-GuyNeural", 
-            "Captain": "en-GB-RyanNeural",
-            "Buyer": "en-US-JennyNeural", 
-            "Seller": "en-GB-SoniaNeural",
-            "PSCO": "en-AU-WilliamNeural", 
-            "Owner": "en-US-GuyNeural",
+            "Agent": "en-US-GuyNeural", "Captain": "en-GB-RyanNeural",
+            "Buyer": "en-US-JennyNeural", "Seller": "en-GB-SoniaNeural",
+            "PSCO": "en-AU-WilliamNeural", "Owner": "en-US-GuyNeural",
             "Charterer": "en-US-AriaNeural"
         }
 
-        # --- 沉浸式听力（多角色连播） ---
         st.markdown("### 🔊 沉浸式听力 (多角色混音版)")
-        st.caption("⏳ 首次点击生成约需 10-15 秒。已为您调至 0.9 倍速并加长句间停顿。")
-        
+        st.caption("⏳ 首次点击生成约需 10-15 秒。已为您调至 0.9 倍速。")
         st.markdown(get_mixed_dialogue_audio(data["dialogue"], voice_mapping), unsafe_allow_html=True)
         
         st.markdown("---")
-        
-        # --- 逐句精听（真实进度条） ---
         with st.expander("👇 展开逐句精听 (带发音和中文)", expanded=False):
             for idx, line in enumerate(data["dialogue"]):
                 st.markdown(f"**{line['role']}:** {line['en']}")
@@ -160,7 +148,6 @@ if menu == "🎧 英语情景练习":
         st.subheader("🎭 角色扮演训练 (盲听模式)")
         available_roles = list(set([line["role"] for line in data["dialogue"]]))
         role = st.radio("选择你要扮演的角色：", available_roles)
-        st.info("英文台词已隐藏，只显示中文。请对着麦克风说出英文，说完可点『看提示』核对。")
         
         for line in data["dialogue"]:
             if line["role"] == role:
@@ -180,9 +167,10 @@ if menu == "🎧 英语情景练习":
         cols = st.columns(3)
         for i, w in enumerate(data['words']):
             with cols[i % 3]:
+                # 删除了箭头符号，直接展示中文
                 if st.button(w['en'], key=f"w_{w['en']}"):
                     st.markdown(get_tts_audio(w['en'], "en-US-AriaNeural"), unsafe_allow_html=True)
-                st.caption(f"↳ {w['zh']}")
+                st.markdown(f"<div style='font-size:14px; color:gray; margin-top:-10px;'>{w['zh']}</div><br>", unsafe_allow_html=True)
                     
         if st.button("✅ 完成今日学习，存入单词本"):
             today_str = str(datetime.date.today())
@@ -196,6 +184,52 @@ if menu == "🎧 英语情景练习":
             
             save_data(st.session_state.data)
             st.success("已存入今日单词本！")
+
+# ==========================================
+# 新增模块：随查词典
+# ==========================================
+elif menu == "📖 随查词典":
+    st.title("📖 随查词典")
+    st.caption("遇到对话里不认识的单词，直接在这里输入，立刻查发音和释义。")
+    
+    word = st.text_input("输入英文单词 (例如: manifest, demurrage, bunker)", "").strip()
+    
+    if word:
+        with st.spinner("正在查询..."):
+            # 1. 获取发音 (使用 Edge TTS)
+            st.markdown("#### 🔊 发音")
+            st.markdown(get_tts_audio(word, "en-US-AriaNeural"), unsafe_allow_html=True)
+            
+            # 2. 请求免费开源词典 API 获取英文释义
+            st.markdown("#### 📘 英文释义与例句")
+            try:
+                url = f"https://api.dictionaryapi.dev/api/v2/entries/en/{urllib.parse.quote(word)}"
+                req = urllib.request.Request(url)
+                with urllib.request.urlopen(req) as response:
+                    data = json.loads(response.read().decode())
+                
+                for entry in data:
+                    # 音标
+                    if 'phonetics' in entry and entry['phonetics']:
+                        phonetic = entry['phonetics'][0].get('text', '')
+                        if phonetic:
+                            st.markdown(f"**音标**: `{phonetic}`")
+                    
+                    # 词性和释义
+                    for meaning in entry.get('meanings', []):
+                        part_of_speech = meaning.get('partOfSpeech', '')
+                        st.markdown(f"**[{part_of_speech}]**")
+                        for definition in meaning.get('definitions', []):
+                            st.markdown(f"- {definition.get('definition', '')}")
+                            if 'example' in definition:
+                                st.markdown(f"  *例: {definition['example']}*")
+            except Exception as e:
+                st.info("未在词库中找到该词，或者这是航运专业合成词。建议查看下方剑桥词典。")
+            
+            # 3. 直达剑桥词典查中文
+            st.markdown("#### 🇨🇳 查中文翻译")
+            cambridge_url = f"https://dictionary.cambridge.org/dictionary/english-chinese-simplified/{urllib.parse.quote(word)}"
+            st.markdown(f"[👉 点击这里去剑桥英汉词典查看中文释义]({cambridge_url})", unsafe_allow_html=True)
 
 # ==========================================
 # 模块二：知识库与书签
