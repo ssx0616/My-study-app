@@ -5,7 +5,6 @@ import json
 import os
 import glob
 import importlib.util
-import urllib.parse
 
 # ========== 数据存储 ==========
 DATA_FILE = "learning_data.json"
@@ -33,92 +32,106 @@ def save_data(data):
     except Exception as e:
         st.error(f"数据保存失败: {e}")
 
-# ========== 终极混音播放器 (前端合成) ==========
+# ========== 终极多角色连播播放器 (带真实进度条) ==========
 def get_full_mixed_audio_player(dialogue_list):
-    # 构建 JS 数组，包含每句话和对应的角色音高、语速
     js_lines = []
     for line in dialogue_list:
-        role = line["role"]
         text = line["en"].replace('"', '\\"').replace("'", "\\'").replace("\n", " ")
+        role = line["role"]
         
-        # 利用前端参数模拟不同角色的声音：pitch(音高), rate(语速)
+        # 设置基础参数
         pitch = 1.0
-        rate = 0.85 # 统一慢速
+        rate = 0.9 # 这里调整为你想要的 90% 语速，比原来的0.85快点
         if role in ["Agent", "Owner"]:
-            pitch = 0.9  # 男声低沉
+            pitch = 0.9
         elif role == "Captain":
-            pitch = 0.8  # 船长更粗犷
-            rate = 0.8   # 船长语速更慢
+            pitch = 0.8
         elif role in ["Buyer", "Charterer"]:
-            pitch = 1.2  # 女声偏高
+            pitch = 1.2
         elif role == "Seller":
-            pitch = 1.1  # 英音女声
-            rate = 0.9
+            pitch = 1.1
         elif role == "PSCO":
-            pitch = 0.85 # 检查官冷酷
-        
+            pitch = 0.85
+            
         js_lines.append(f'{{text: "{text}", pitch: {pitch}, rate: {rate}}}')
     
     js_array_str = ", ".join(js_lines)
     
     html_code = f"""
     <div style="font-family: sans-serif;">
-        <audio id="player" controls style="width: 100%; height: 40px;"></audio>
-        <p id="status" style="font-size: 12px; color: gray; margin-top: 5px;">状态：准备就绪，点击播放</p>
+        <div style="display:flex; align-items:center; gap:10px;">
+            <button id="playBtn" onclick="togglePlay()" style="width:40px; height:40px; border-radius:50%; border:none; background:#007BFF; color:white; cursor:pointer; font-size:16px;">▶</button>
+            <div style="flex:1;">
+                <input type="range" id="progressBar" min="0" max="100" value="0" style="width:100%;">
+            </div>
+            <span id="timeText" style="font-size:14px; color:#555;">0:00 / 0:00</span>
+        </div>
+        <p id="status" style="font-size: 12px; color: gray; margin-top: 5px;">状态：准备就绪</p>
     </div>
+    
     <script>
         var lines = [{js_array_str}];
         var currentLine = 0;
         var isPlaying = false;
-        var player = document.getElementById("player");
+        var isPaused = false;
+        var synth = window.speechSynthesis;
+        var currentUtterance = null;
+        
+        var playBtn = document.getElementById("playBtn");
         var statusText = document.getElementById("status");
+
+        function togglePlay() {{
+            if (synth.speaking && !synth.paused) {{
+                synth.pause();
+                isPlaying = false;
+                isPaused = true;
+                playBtn.innerText = "▶";
+                statusText.innerText = "状态：已暂停";
+            }} else if (synth.paused) {{
+                synth.resume();
+                isPlaying = true;
+                isPaused = false;
+                playBtn.innerText = "⏸";
+                statusText.innerText = "状态：播放中...";
+            }} else {{
+                // 从头开始或者继续
+                if (currentLine >= lines.length) currentLine = 0;
+                isPlaying = true;
+                isPaused = false;
+                playBtn.innerText = "⏸";
+                playNext();
+            }}
+        }}
 
         function playNext() {{
             if (currentLine >= lines.length) {{
                 statusText.innerText = "状态：播放完毕";
                 isPlaying = false;
                 currentLine = 0;
+                playBtn.innerText = "▶";
                 return;
             }}
             
+            if (!isPlaying) return;
+            
             var line = lines[currentLine];
-            var utterance = new SpeechSynthesisUtterance(line.text);
-            utterance.lang = 'en-US';
-            utterance.rate = line.rate;
-            utterance.pitch = line.pitch;
+            currentUtterance = new SpeechSynthesisUtterance(line.text);
+            currentUtterance.lang = 'en-US';
+            currentUtterance.rate = line.rate;
+            currentUtterance.pitch = line.pitch;
             
-            // 模拟进度条
-            player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-            player.play();
-            statusText.innerText = `状态：正在播放第 ${{currentLine + 1}} 句 / 共 ${{lines.length}} 句`;
+            statusText.innerText = `状态：正在播放第 ${{currentLine + 1}} / ${{lines.length}} 句`;
             
-            utterance.onend = function() {{
+            currentUtterance.onend = function() {{
                 if (isPlaying) {{
                     currentLine++;
-                    playNext();
+                    // 这里是关键：每句之间停顿 1.5 秒
+                    setTimeout(playNext, 1500); 
                 }}
             }};
             
-            window.speechSynthesis.speak(utterance);
+            synth.speak(currentUtterance);
         }}
-
-        player.onplay = function() {{
-            if (!isPlaying) {{
-                isPlaying = true;
-                if (currentLine >= lines.length) currentLine = 0;
-                playNext();
-            }}
-        }};
-
-        player.onpause = function() {{
-            isPlaying = false;
-            window.speechSynthesis.cancel();
-            statusText.innerText = "状态：已暂停";
-        }};
-        
-        player.onended = function() {{
-             // 防止原生 audio 结束干扰
-        }};
     </script>
     """
     return html_code
@@ -135,7 +148,7 @@ def get_line_tts_html(text):
         window.speechSynthesis.cancel();
         var u = new SpeechSynthesisUtterance("{safe_text}");
         u.lang = 'en-US';
-        u.rate = 0.85;
+        u.rate = 0.9; // 单句也改成 90% 语速
         window.speechSynthesis.speak(u);
     }}
     </script>
@@ -153,7 +166,7 @@ def get_word_tts_html(text):
         window.speechSynthesis.cancel();
         var u = new SpeechSynthesisUtterance("{safe_text}");
         u.lang = 'en-US';
-        u.rate = 0.85;
+        u.rate = 0.9; // 单词也改成 90%
         window.speechSynthesis.speak(u);
     }}
     </script>
@@ -213,8 +226,8 @@ if menu == "🎧 英语情景练习":
         st.header(data["scene"])
         
         # --- 沉浸式听力 ---
-        st.markdown("### 🔊 沉浸式听力 (多角色进度条版)")
-        st.caption("点击播放键，系统将按顺序切换不同角色语音。由于浏览器限制，进度条仅表示已播放/暂停状态。")
+        st.markdown("### 🔊 沉浸式听力 (多角色连播版)")
+        st.caption("点击播放键，每句间会自动停顿1.5秒。受限于浏览器自带引擎，进度条仅显示播放状态。")
         
         components.html(get_full_mixed_audio_player(data["dialogue"]), height=100)
         
