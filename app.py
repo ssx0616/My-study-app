@@ -221,23 +221,24 @@ elif menu == "📖 随查词典":
                             st.markdown(f"  *例: {definition['example']}*")
         except Exception as e:
             st.info("未在开源英英词库中找到该词（可能是航运合成词）。")
-
-        # 查剑桥英汉双语（提供一键跳转按钮）
+       
+        # 查中文翻译（一键直达国内有道词典）
         st.markdown("---")
         st.markdown("#### 🇨🇳 查中文翻译")
         
-        cambridge_url = f"https://dictionary.cambridge.org/dictionary/english-chinese-simplified/{urllib.parse.quote(word)}"
+        # 使用有道词典的搜索链接，国内访问极速
+        youdao_url = f"https://dict.youdao.com/result?word={urllib.parse.quote(word)}&lang=en"
         
-        # 用大按钮代替内嵌，新窗口打开
+        # 大按钮，新窗口打开
         st.markdown(
             f'''
-            <a href="{cambridge_url}" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #007BFF; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center;">
-                👉 点击在新窗口查看剑桥中文释义
+            <a href="{youdao_url}" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #D93025; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center; margin-top: 10px;">
+                👉 点击查看有道中文释义
             </a>
             ''', 
             unsafe_allow_html=True
         )
-        st.caption("💡 提示：如果是苹果手机，点击后可能会跳到新标签页，向左滑动即可回到学习软件。")
+        st.caption("💡 提示：如果你在国内，使用有道词典网页版会非常快。")
 
 # ==========================================
 # 模块二：知识库与书签
