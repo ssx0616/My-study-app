@@ -73,6 +73,7 @@ def get_mixed_dialogue_audio(dialogue_list, voice_mapping):
     except Exception as e:
         return f"<p style='color:orange; font-size:12px;'>混音合成失败，可能是网络原因，请刷新重试。</p>"
 
+
 # ========== 核心：动态加载所有周的数据 ==========
 def load_all_weeks():
     all_data = {}
@@ -167,7 +168,6 @@ if menu == "🎧 英语情景练习":
         cols = st.columns(3)
         for i, w in enumerate(data['words']):
             with cols[i % 3]:
-                # 删除了箭头符号，直接展示中文
                 if st.button(w['en'], key=f"w_{w['en']}"):
                     st.markdown(get_tts_audio(w['en'], "en-US-AriaNeural"), unsafe_allow_html=True)
                 st.markdown(f"<div style='font-size:14px; color:gray; margin-top:-10px;'>{w['zh']}</div><br>", unsafe_allow_html=True)
@@ -190,46 +190,46 @@ if menu == "🎧 英语情景练习":
 # ==========================================
 elif menu == "📖 随查词典":
     st.title("📖 随查词典")
-    st.caption("遇到对话里不认识的单词，直接在这里输入，立刻查发音和释义。")
+    st.caption("输入生词，立刻听发音、看英文释义，或直接查阅剑桥英汉双语释义。")
     
     word = st.text_input("输入英文单词 (例如: manifest, demurrage, bunker)", "").strip()
     
     if word:
-        with st.spinner("正在查询..."):
-            # 1. 获取发音 (使用 Edge TTS)
-            st.markdown("#### 🔊 发音")
-            st.markdown(get_tts_audio(word, "en-US-AriaNeural"), unsafe_allow_html=True)
+        # 发音
+        st.markdown("#### 🔊 发音")
+        st.markdown(get_tts_audio(word, "en-US-AriaNeural"), unsafe_allow_html=True)
+        
+        # 查英文释义
+        st.markdown("#### 📘 英文释义与例句")
+        try:
+            url = f"https://api.dictionaryapi.dev/api/v2/entries/en/{urllib.parse.quote(word)}"
+            req = urllib.request.Request(url)
+            with urllib.request.urlopen(req) as response:
+                data = json.loads(response.read().decode())
             
-            # 2. 请求免费开源词典 API 获取英文释义
-            st.markdown("#### 📘 英文释义与例句")
-            try:
-                url = f"https://api.dictionaryapi.dev/api/v2/entries/en/{urllib.parse.quote(word)}"
-                req = urllib.request.Request(url)
-                with urllib.request.urlopen(req) as response:
-                    data = json.loads(response.read().decode())
+            for entry in data:
+                if 'phonetics' in entry and entry['phonetics']:
+                    phonetic = entry['phonetics'][0].get('text', '')
+                    if phonetic:
+                        st.markdown(f"**音标**: `{phonetic}`")
                 
-                for entry in data:
-                    # 音标
-                    if 'phonetics' in entry and entry['phonetics']:
-                        phonetic = entry['phonetics'][0].get('text', '')
-                        if phonetic:
-                            st.markdown(f"**音标**: `{phonetic}`")
-                    
-                    # 词性和释义
-                    for meaning in entry.get('meanings', []):
-                        part_of_speech = meaning.get('partOfSpeech', '')
-                        st.markdown(f"**[{part_of_speech}]**")
-                        for definition in meaning.get('definitions', []):
-                            st.markdown(f"- {definition.get('definition', '')}")
-                            if 'example' in definition:
-                                st.markdown(f"  *例: {definition['example']}*")
-            except Exception as e:
-                st.info("未在词库中找到该词，或者这是航运专业合成词。建议查看下方剑桥词典。")
-            
-            # 3. 直达剑桥词典查中文
-            st.markdown("#### 🇨🇳 查中文翻译")
-            cambridge_url = f"https://dictionary.cambridge.org/dictionary/english-chinese-simplified/{urllib.parse.quote(word)}"
-            st.markdown(f"[👉 点击这里去剑桥英汉词典查看中文释义]({cambridge_url})", unsafe_allow_html=True)
+                for meaning in entry.get('meanings', []):
+                    part_of_speech = meaning.get('partOfSpeech', '')
+                    st.markdown(f"**[{part_of_speech}]**")
+                    for definition in meaning.get('definitions', []):
+                        st.markdown(f"- {definition.get('definition', '')}")
+                        if 'example' in definition:
+                            st.markdown(f"  *例: {definition['example']}*")
+        except Exception as e:
+            st.info("未在开源英英词库中找到该词（可能是航运合成词）。")
+
+        # 查剑桥英汉双语（内嵌网页）
+        st.markdown("---")
+        st.markdown("#### 🇨🇳 剑桥英汉词典（内嵌直接看中文）")
+        cambridge_url = f"https://dictionary.cambridge.org/dictionary/english-chinese-simplified/{urllib.parse.quote(word)}"
+        
+        # 用 iframe 直接在软件里显示网页
+        components.iframe(cambridge_url, height=500, scrolling=True)
 
 # ==========================================
 # 模块二：知识库与书签
