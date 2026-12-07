@@ -34,7 +34,7 @@ def save_data(data):
     except Exception as e:
         st.error(f"数据保存失败: {e}")
 
-# ========== 语音生成工具 (Edge TTS) ==========
+# ========== 语音生成工具 (Edge TTS - 原生慢速版) ==========
 async def _generate_single_audio_async(text, voice):
     communicate = edge_tts.Communicate(text, voice)
     audio_data = b""
@@ -44,7 +44,7 @@ async def _generate_single_audio_async(text, voice):
     return audio_data
 
 @st.cache_data(show_spinner=False)
-def get_tts_audio(text, voice="en-US-GuyNeural"):
+def get_tts_audio(text, voice="en-US-GuyNeural-Slow"):
     try:
         audio_data = asyncio.run(_generate_single_audio_async(text, voice))
         b64 = base64.b64encode(audio_data).decode()
@@ -57,7 +57,7 @@ def get_mixed_dialogue_audio(dialogue_list, voice_mapping):
     async def _fetch_mixed():
         full_audio = b""
         for line in dialogue_list:
-            voice = voice_mapping.get(line["role"], "en-US-AriaNeural")
+            voice = voice_mapping.get(line["role"], "en-US-AriaNeural-Slow")
             audio_chunk = await _generate_single_audio_async(line["en"], voice)
             full_audio += audio_chunk
         return full_audio
@@ -120,55 +120,57 @@ if menu == "🎧 英语情景练习":
         
         st.header(data["scene"])
         
+        # 全部使用 -Slow 慢速发音人
         voice_mapping = {
-            "Agent": "en-US-GuyNeural", "Captain": "en-GB-RyanNeural",
-            "Buyer": "en-US-JennyNeural", "Seller": "en-GB-SoniaNeural",
-            "PSCO": "en-AU-WilliamNeural", "Owner": "en-US-GuyNeural",
-            "Charterer": "en-US-AriaNeural"
+            "Agent": "en-US-GuyNeural-Slow", 
+            "Captain": "en-GB-RyanNeural-Slow",
+            "Buyer": "en-US-JennyNeural-Slow", 
+            "Seller": "en-GB-SoniaNeural-Slow",
+            "PSCO": "en-AU-WilliamNeural-Slow", 
+            "Owner": "en-US-GuyNeural-Slow",
+            "Charterer": "en-US-AriaNeural-Slow"
         }
 
-        st.markdown("### 🔊 沉浸式听力 (多角色版)")
+        st.markdown("### 🔊 沉浸式听力 (慢速版)")
         st.caption("⏳ 首次点击生成约需 10-15 秒，合成后即可顺畅播放。")
         st.markdown(get_mixed_dialogue_audio(data["dialogue"], voice_mapping), unsafe_allow_html=True)
         
         st.markdown("---")
-        with st.expander("👇 展开逐句精听 (带发音和字幕)", expanded=False):
+        with st.expander("👇 展开逐句精听 (带发音和中文)", expanded=False):
             for idx, line in enumerate(data["dialogue"]):
-                voice = voice_mapping.get(line["role"], "en-US-AriaNeural")
+                voice = voice_mapping.get(line["role"], "en-US-AriaNeural-Slow")
                 st.markdown(f"**{line['role']}:** {line['en']}")
+                st.markdown(f"<span style='color:gray; font-size:14px;'>{line['zh']}</span>", unsafe_allow_html=True)
                 st.markdown(get_tts_audio(line['en'], voice), unsafe_allow_html=True)
         
         st.markdown("---")
-        st.subheader("🎭 角色扮演训练")
+        st.subheader("🎭 角色扮演训练 (盲听模式)")
         available_roles = list(set([line["role"] for line in data["dialogue"]]))
         role = st.radio("选择你要扮演的角色：", available_roles)
-        st.info("进入角色后，对方的台词会显示，你的台词会隐藏。请对着麦克风说出来，录完可回放。")
+        st.info("英文台词已隐藏，只显示中文。请对着麦克风说出英文，说完可点『看提示』核对。")
         
         for line in data["dialogue"]:
             if line["role"] == role:
                 st.markdown(f"🎤 **你的台词 ({line['role']}):**")
+                st.markdown(f"💬 中文提示：**{line['zh']}**") # 中文一直显示
                 col1, col2 = st.columns([1, 1])
                 with col1:
-                    if st.button(f"👀 看提示", key=f"hint_{line['en']}"):
-                        st.info(f"{line['en']} (翻译: {line['zh']})")
+                    if st.button(f"👀 看英文原句", key=f"hint_{line['en']}"):
+                        st.info(f"{line['en']}")
                 with col2:
                     st.audio_input("录音练习", key=f"rec_{line['en']}")
             else:
                 st.markdown(f"**对方 ({line['role']}):** {line['en']}")
         
         st.markdown("---")
-        with st.expander("📖 查看完整中文翻译", expanded=False):
-            for line in data["dialogue"]:
-                st.markdown(f"**{line['role']}:** {line['zh']}")
-                
-        st.markdown("---")
         st.subheader(f"🔑 今日核心词汇 ({len(data['words'])}个)")
         cols = st.columns(3)
         for i, w in enumerate(data['words']):
             with cols[i % 3]:
-                st.markdown(f"**{w['en']}** - {w['zh']}")
-                if st.button(f"🔊 听", key=f"w_{w['en']}"):
-                    st.markdown(get_tts_audio(w['en'], "en-US-AriaNeural"), unsafe_allow_html=True)
+                # 把英文单词做成按钮，点一下直接播报
+                if st.button(w['en'], key=f"w_{w['en']}"):
+                    st.markdown(get_tts_audio(w['en'], "en-US-AriaNeural-Slow"), unsafe_allow_html=True)
+                st.caption(w['zh'])
                     
         if st.button("✅ 完成今日学习，存入单词本"):
             today_str = str(datetime.date.today())
@@ -205,7 +207,7 @@ elif menu == "📚 知识库与书签":
     md_files = glob.glob("knowledge/*.md")
     
     if not md_files:
-        st.warning("未找到知识库内容。请确保在 GitHub 仓库中创建了 `knowledge` 文件夹，并放入 `.md` 文件。")
+        st.warning("未找到知识库内容。")
     else:
         md_files.sort() 
         for filepath in md_files:
@@ -238,19 +240,22 @@ elif menu == "📈 每周航运资讯":
         st.markdown(f"- {deal}")
 
 # ==========================================
-# 模块四：我的单词本（中英对照清爽版）
+# 模块四：我的单词本（盲考模式）
 # ==========================================
 elif menu == "📝 我的单词本":
     st.title("📝 我的单词本")
     
-    # 强制清空旧数据按钮
-    if st.button("🗑️ 清空单词本所有记录 (重置)"):
-        st.session_state.data["records"] = {}
-        save_data(st.session_state.data)
-        st.success("单词本已清空！")
-        st.rerun()
-        
-    st.caption("按日期倒序排列。")
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("🗑️ 清空单词本所有记录"):
+            st.session_state.data["records"] = {}
+            save_data(st.session_state.data)
+            st.success("单词本已清空！")
+            st.rerun()
+    with col2:
+        hide_zh = st.toggle("🙈 开启盲考模式 (隐藏中文)")
+    
+    st.markdown("---")
     
     records = st.session_state.data.get("records", {})
     
@@ -266,22 +271,23 @@ elif menu == "📝 我的单词本":
                 words = records[date_str]
                 st.markdown(f"#### 📅 {date_str}")
                 
-                # 采用两列式排版：左边英文，右边中文
                 if isinstance(words, list):
                     for w in words:
                         if isinstance(w, dict):
                             en_text = w.get('en', '')
                             zh_text = w.get('zh', '暂无中文')
                             
-                            # 用 columns 分割中英
-                            col_en, col_zh = st.columns([1, 1])
-                            with col_en:
-                                st.markdown(f"🔹 **{en_text}**")
-                            with col_zh:
-                                st.markdown(f"{zh_text}")
-                        else:
-                            # 遇到老格式（纯文本），自动忽略不显示，避免污染
-                            pass
+                            if hide_zh:
+                                # 盲考模式：用折叠框隐藏中文
+                                with st.expander(f"🔹 {en_text}"):
+                                    st.markdown(f"**中文：{zh_text}**")
+                            else:
+                                # 正常模式：左英右中
+                                col_en, col_zh = st.columns([1, 1])
+                                with col_en:
+                                    st.markdown(f"🔹 **{en_text}**")
+                                with col_zh:
+                                    st.markdown(f"{zh_text}")
                 st.markdown("---")
         except Exception as e:
             st.error(f"数据读取异常，请刷新页面。")
