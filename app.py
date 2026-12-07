@@ -73,7 +73,6 @@ def get_mixed_dialogue_audio(dialogue_list, voice_mapping):
     except Exception as e:
         return f"<p style='color:orange; font-size:12px;'>混音合成失败，可能是网络原因，请刷新重试。</p>"
 
-
 # ========== 核心：动态加载所有周的数据 ==========
 def load_all_weeks():
     all_data = {}
@@ -190,7 +189,7 @@ if menu == "🎧 英语情景练习":
 # ==========================================
 elif menu == "📖 随查词典":
     st.title("📖 随查词典")
-    st.caption("输入生词，立刻听发音、看英文释义，或直接查阅剑桥英汉双语释义。")
+    st.caption("输入生词，立刻听发音、看英文释义，或直接跳转剑桥词典看中文。")
     
     word = st.text_input("输入英文单词 (例如: manifest, demurrage, bunker)", "").strip()
     
@@ -223,13 +222,22 @@ elif menu == "📖 随查词典":
         except Exception as e:
             st.info("未在开源英英词库中找到该词（可能是航运合成词）。")
 
-        # 查剑桥英汉双语（内嵌网页）
+        # 查剑桥英汉双语（提供一键跳转按钮）
         st.markdown("---")
-        st.markdown("#### 🇨🇳 剑桥英汉词典（内嵌直接看中文）")
+        st.markdown("#### 🇨🇳 查中文翻译")
+        
         cambridge_url = f"https://dictionary.cambridge.org/dictionary/english-chinese-simplified/{urllib.parse.quote(word)}"
         
-        # 用 iframe 直接在软件里显示网页
-        components.iframe(cambridge_url, height=500, scrolling=True)
+        # 用大按钮代替内嵌，新窗口打开
+        st.markdown(
+            f'''
+            <a href="{cambridge_url}" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #007BFF; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center;">
+                👉 点击在新窗口查看剑桥中文释义
+            </a>
+            ''', 
+            unsafe_allow_html=True
+        )
+        st.caption("💡 提示：如果是苹果手机，点击后可能会跳到新标签页，向左滑动即可回到学习软件。")
 
 # ==========================================
 # 模块二：知识库与书签
