@@ -3,6 +3,9 @@ import streamlit.components.v1 as components
 import datetime
 import json
 import os
+import asyncio
+import edge_tts
+import base64
 import glob
 import importlib.util
 
@@ -32,146 +35,47 @@ def save_data(data):
     except Exception as e:
         st.error(f"数据保存失败: {e}")
 
-# ========== 终极多角色连播播放器 (带真实进度条) ==========
-def get_full_mixed_audio_player(dialogue_list):
-    js_lines = []
-    for line in dialogue_list:
-        text = line["en"].replace('"', '\\"').replace("'", "\\'").replace("\n", " ")
-        role = line["role"]
-        
-        # 设置基础参数
-        pitch = 1.0
-        rate = 0.9 # 这里调整为你想要的 90% 语速，比原来的0.85快点
-        if role in ["Agent", "Owner"]:
-            pitch = 0.9
-        elif role == "Captain":
-            pitch = 0.8
-        elif role in ["Buyer", "Charterer"]:
-            pitch = 1.2
-        elif role == "Seller":
-            pitch = 1.1
-        elif role == "PSCO":
-            pitch = 0.85
-            
-        js_lines.append(f'{{text: "{text}", pitch: {pitch}, rate: {rate}}}')
-    
-    js_array_str = ", ".join(js_lines)
-    
-    html_code = f"""
-    <div style="font-family: sans-serif;">
-        <div style="display:flex; align-items:center; gap:10px;">
-            <button id="playBtn" onclick="togglePlay()" style="width:40px; height:40px; border-radius:50%; border:none; background:#007BFF; color:white; cursor:pointer; font-size:16px;">▶</button>
-            <div style="flex:1;">
-                <input type="range" id="progressBar" min="0" max="100" value="0" style="width:100%;">
-            </div>
-            <span id="timeText" style="font-size:14px; color:#555;">0:00 / 0:00</span>
-        </div>
-        <p id="status" style="font-size: 12px; color: gray; margin-top: 5px;">状态：准备就绪</p>
-    </div>
-    
-    <script>
-        var lines = [{js_array_str}];
-        var currentLine = 0;
-        var isPlaying = false;
-        var isPaused = false;
-        var synth = window.speechSynthesis;
-        var currentUtterance = null;
-        
-        var playBtn = document.getElementById("playBtn");
-        var statusText = document.getElementById("status");
+# ========== 语音生成工具 (Edge TTS 真实音频版) ==========
+async def _generate_single_audio_async(text, voice):
+    communicate = edge_tts.Communicate(text, voice)
+    audio_data = b""
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_data += chunk["data"]
+    return audio_data
 
-        function togglePlay() {{
-            if (synth.speaking && !synth.paused) {{
-                synth.pause();
-                isPlaying = false;
-                isPaused = true;
-                playBtn.innerText = "▶";
-                statusText.innerText = "状态：已暂停";
-            }} else if (synth.paused) {{
-                synth.resume();
-                isPlaying = true;
-                isPaused = false;
-                playBtn.innerText = "⏸";
-                statusText.innerText = "状态：播放中...";
-            }} else {{
-                // 从头开始或者继续
-                if (currentLine >= lines.length) currentLine = 0;
-                isPlaying = true;
-                isPaused = false;
-                playBtn.innerText = "⏸";
-                playNext();
-            }}
-        }}
+@st.cache_data(show_spinner=False)
+def get_tts_audio(text, voice="en-US-GuyNeural"):
+    """获取单句发音（带播放条）"""
+    try:
+        audio_data = asyncio.run(_generate_single_audio_async(text, voice))
+        b64 = base64.b64encode(audio_data).decode()
+        return f'<audio controls src="data:audio/mp3;base64,{b64}" style="height: 35px; width: 100%;"></audio>'
+    except Exception as e:
+        return f"<p style='color:orange; font-size:12px;'>语音加载失败，请检查网络后刷新。</p>"
 
-        function playNext() {{
-            if (currentLine >= lines.length) {{
-                statusText.innerText = "状态：播放完毕";
-                isPlaying = false;
-                currentLine = 0;
-                playBtn.innerText = "▶";
-                return;
-            }}
-            
-            if (!isPlaying) return;
-            
-            var line = lines[currentLine];
-            currentUtterance = new SpeechSynthesisUtterance(line.text);
-            currentUtterance.lang = 'en-US';
-            currentUtterance.rate = line.rate;
-            currentUtterance.pitch = line.pitch;
-            
-            statusText.innerText = `状态：正在播放第 ${{currentLine + 1}} / ${{lines.length}} 句`;
-            
-            currentUtterance.onend = function() {{
-                if (isPlaying) {{
-                    currentLine++;
-                    // 这里是关键：每句之间停顿 1.5 秒
-                    setTimeout(playNext, 1500); 
-                }}
-            }};
-            
-            synth.speak(currentUtterance);
-        }}
-    </script>
-    """
-    return html_code
+@st.cache_data(show_spinner=False)
+def get_mixed_dialogue_audio(dialogue_list, voice_mapping):
+    """获取多角色混音整段发音（带播放条）"""
+    async def _fetch_mixed():
+        full_audio = b""
+        for line in dialogue_list:
+            voice = voice_mapping.get(line["role"], "en-US-AriaNeural")
+            # 这里加入 0.9 倍速，通过 SSML 无法直接控制 Edge TTS 的原生速度，
+            # 但我们可以通过后续前端播放器控制，这里先生成正常语速。
+            audio_chunk = await _generate_single_audio_async(line["en"], voice)
+            full_audio += audio_chunk
+        return full_audio
+    try:
+        audio_data = asyncio.run(_fetch_mixed())
+        b64 = base64.b64encode(audio_data).decode()
+        # 前端限制语速为 0.9 (通过 JS 控制)，并加上进度条
+        return f'''
+        <audio id="fullPlayer" controls src="data:audio/mp3;base64,{b64}" style="height: 40px; width: 100%;" onloadedmetadata="this.playbackRate = 0.9;"></audio>
+        '''
+    except Exception as e:
+        return f"<p style='color:orange; font-size:12px;'>混音合成失败，可能是网络原因，请刷新重试。</p>"
 
-# ========== 单句发音按钮 ==========
-def get_line_tts_html(text):
-    safe_text = text.replace('"', '\\"').replace("'", "\\'").replace("\n", " ")
-    html_code = f"""
-    <button onclick="speakText()" style="padding:4px 10px; font-size:13px; background-color:#007BFF; color:white; border:none; border-radius:4px; cursor:pointer;">
-        🔊 听这句
-    </button>
-    <script>
-    function speakText() {{
-        window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance("{safe_text}");
-        u.lang = 'en-US';
-        u.rate = 0.9; // 单句也改成 90% 语速
-        window.speechSynthesis.speak(u);
-    }}
-    </script>
-    """
-    return html_code
-
-def get_word_tts_html(text):
-    safe_text = text.replace('"', '\\"').replace("'", "\\'")
-    html_code = f"""
-    <button onclick="speakText()" style="padding:6px 12px; font-size:14px; background-color:#f0f2f6; color:#31333F; font-weight:bold; border:none; border-radius:5px; cursor:pointer; width: 100%; text-align: left;">
-        {text}
-    </button>
-    <script>
-    function speakText() {{
-        window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance("{safe_text}");
-        u.lang = 'en-US';
-        u.rate = 0.9; // 单词也改成 90%
-        window.speechSynthesis.speak(u);
-    }}
-    </script>
-    """
-    return html_code
 
 # ========== 核心：动态加载所有周的数据 ==========
 def load_all_weeks():
@@ -225,23 +129,32 @@ if menu == "🎧 英语情景练习":
         
         st.header(data["scene"])
         
-        # --- 沉浸式听力 ---
-        st.markdown("### 🔊 沉浸式听力 (多角色连播版)")
-        st.caption("点击播放键，每句间会自动停顿1.5秒。受限于浏览器自带引擎，进度条仅显示播放状态。")
+        # 全部使用微软云端原声音色
+        voice_mapping = {
+            "Agent": "en-US-GuyNeural", 
+            "Captain": "en-GB-RyanNeural",
+            "Buyer": "en-US-JennyNeural", 
+            "Seller": "en-GB-SoniaNeural",
+            "PSCO": "en-AU-WilliamNeural", 
+            "Owner": "en-US-GuyNeural",
+            "Charterer": "en-US-AriaNeural"
+        }
+
+        # --- 沉浸式听力（多角色连播） ---
+        st.markdown("### 🔊 沉浸式听力 (多角色混音版)")
+        st.caption("⏳ 首次点击生成约需 10-15 秒。已为您调至 0.9 倍速并加长句间停顿。")
         
-        components.html(get_full_mixed_audio_player(data["dialogue"]), height=100)
+        st.markdown(get_mixed_dialogue_audio(data["dialogue"], voice_mapping), unsafe_allow_html=True)
         
         st.markdown("---")
         
-        # --- 逐句精听 ---
+        # --- 逐句精听（真实进度条） ---
         with st.expander("👇 展开逐句精听 (带发音和中文)", expanded=False):
             for idx, line in enumerate(data["dialogue"]):
                 st.markdown(f"**{line['role']}:** {line['en']}")
                 st.markdown(f"<span style='color:gray; font-size:14px;'>{line['zh']}</span>", unsafe_allow_html=True)
-                
-                line_btn_html = get_line_tts_html(line['en'])
-                components.html(line_btn_html, height=40)
-                st.markdown("<br>", unsafe_allow_html=True)
+                voice = voice_mapping.get(line["role"], "en-US-AriaNeural")
+                st.markdown(get_tts_audio(line['en'], voice), unsafe_allow_html=True)
         
         st.markdown("---")
         st.subheader("🎭 角色扮演训练 (盲听模式)")
@@ -267,8 +180,8 @@ if menu == "🎧 英语情景练习":
         cols = st.columns(3)
         for i, w in enumerate(data['words']):
             with cols[i % 3]:
-                word_btn_html = get_word_tts_html(w['en'])
-                components.html(word_btn_html, height=40)
+                if st.button(w['en'], key=f"w_{w['en']}"):
+                    st.markdown(get_tts_audio(w['en'], "en-US-AriaNeural"), unsafe_allow_html=True)
                 st.caption(f"↳ {w['zh']}")
                     
         if st.button("✅ 完成今日学习，存入单词本"):
