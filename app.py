@@ -73,7 +73,7 @@ def get_mixed_dialogue_audio(dialogue_list, voice_mapping):
     except Exception as e:
         return f"<p style='color:orange; font-size:12px;'>混音合成失败，可能是网络原因，请刷新重试。</p>"
 
-# ========== 核心：动态加载所有周的数据 ==========
+# ========== 核心：动态加载外部数据 ==========
 def load_all_weeks():
     all_data = {}
     for filepath in glob.glob("week*_data.py"):
@@ -88,19 +88,24 @@ def load_all_weeks():
             st.error(f"加载 {filepath} 失败: {e}")
     return all_data
 
+def load_weekly_news():
+    filepath = "weekly_news.py"
+    if os.path.exists(filepath):
+        try:
+            spec = importlib.util.spec_from_file_location("weekly_news", filepath)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            if hasattr(module, "WEEKLY_NEWS_DATA"):
+                return module.WEEKLY_NEWS_DATA
+        except Exception as e:
+            st.error(f"加载周报失败: {e}")
+    return {"title": "暂无周报数据", "content": "请创建 weekly_news.py 文件并录入数据。"}
+
 DAILY_DATA = load_all_weeks()
 if not DAILY_DATA:
     DAILY_DATA = {"提示": {"scene": "未找到数据文件", "dialogue": [], "words": []}}
 
-# ========== 行业资讯 ==========
-WEEKLY_MARKET = {
-    "title": "本周航运市场简报",
-    "rates": "Capesize 日租金约 $43,000/天；Panamax 约 $18,500/天；Supramax 约 $16,000/天。",
-    "deals": [
-        "海岬型 'ASL OTS 2' 轮 (18.1万吨, 2012年建)，以 4850 万美元成交。",
-        "超灵便型 'GANNET BULKER' 轮 (5.78万吨, 2010年建)，以约 1625 万美元售予亚洲买家。"
-    ]
-}
+WEEKLY_NEWS = load_weekly_news()
 
 # ========== 页面与状态 ==========
 st.set_page_config(page_title="航运英语与知识库", layout="centered")
@@ -189,7 +194,7 @@ if menu == "🎧 英语情景练习":
 # ==========================================
 elif menu == "📖 随查词典":
     st.title("📖 随查词典")
-    st.caption("输入生词，立刻听发音、看英文释义，或直接跳转剑桥词典看中文。")
+    st.caption("输入生词，立刻听发音、看英文释义，或直接跳转有道词典看中文。")
     
     word = st.text_input("输入英文单词 (例如: manifest, demurrage, bunker)", "").strip()
     
@@ -221,15 +226,13 @@ elif menu == "📖 随查词典":
                             st.markdown(f"  *例: {definition['example']}*")
         except Exception as e:
             st.info("未在开源英英词库中找到该词（可能是航运合成词）。")
-       
-        # 查中文翻译（一键直达国内有道词典）
+
+        # 查中文翻译
         st.markdown("---")
         st.markdown("#### 🇨🇳 查中文翻译")
         
-        # 使用有道词典的搜索链接，国内访问极速
         youdao_url = f"https://dict.youdao.com/result?word={urllib.parse.quote(word)}&lang=en"
         
-        # 大按钮，新窗口打开
         st.markdown(
             f'''
             <a href="{youdao_url}" target="_blank" style="display: inline-block; padding: 10px 20px; background-color: #D93025; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; text-align: center; margin-top: 10px;">
@@ -238,7 +241,6 @@ elif menu == "📖 随查词典":
             ''', 
             unsafe_allow_html=True
         )
-        st.caption("💡 提示：如果你在国内，使用有道词典网页版会非常快。")
 
 # ==========================================
 # 模块二：知识库与书签
@@ -281,18 +283,15 @@ elif menu == "📚 知识库与书签":
                     st.rerun()
 
 # ==========================================
-# 模块三：每周航运资讯
+# 模块三：每周航运资讯 (重构为 Markdown 渲染)
 # ==========================================
 elif menu == "📈 每周航运资讯":
-    st.title("📈 每周航运市场简报")
-    st.markdown(f"### {WEEKLY_MARKET['title']}")
+    st.title("📈 每周航运资讯")
     
-    st.subheader("💰 各船型当周租金水平")
-    st.info(WEEKLY_MARKET["rates"])
-    
-    st.subheader("🤝 二手船当周成交记录")
-    for deal in WEEKLY_MARKET["deals"]:
-        st.markdown(f"- {deal}")
+    st.markdown(f"### {WEEKLY_NEWS['title']}")
+    st.markdown("---")
+    # 直接渲染 Markdown 文本，支持表格、加粗等格式
+    st.markdown(WEEKLY_NEWS['content'])
 
 # ==========================================
 # 模块四：我的单词本（盲考模式）
