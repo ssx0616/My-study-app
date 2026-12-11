@@ -95,17 +95,17 @@ def load_weekly_news():
             spec = importlib.util.spec_from_file_location("weekly_news", filepath)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            if hasattr(module, "WEEKLY_NEWS_DATA"):
-                return module.WEEKLY_NEWS_DATA
+            if hasattr(module, "WEEKLY_NEWS_LIST"):
+                return module.WEEKLY_NEWS_LIST
         except Exception as e:
             st.error(f"加载周报失败: {e}")
-    return {"title": "暂无周报数据", "content": "请创建 weekly_news.py 文件并录入数据。"}
+    return []
 
 DAILY_DATA = load_all_weeks()
 if not DAILY_DATA:
     DAILY_DATA = {"提示": {"scene": "未找到数据文件", "dialogue": [], "words": []}}
 
-WEEKLY_NEWS = load_weekly_news()
+WEEKLY_NEWS_LIST = load_weekly_news()
 
 # ========== 页面与状态 ==========
 st.set_page_config(page_title="航运英语与知识库", layout="centered")
@@ -283,15 +283,20 @@ elif menu == "📚 知识库与书签":
                     st.rerun()
 
 # ==========================================
-# 模块三：每周航运资讯 (重构为 Markdown 渲染)
+# 模块三：每周航运资讯 (支持历史折叠)
 # ==========================================
 elif menu == "📈 每周航运资讯":
     st.title("📈 每周航运资讯")
     
-    st.markdown(f"### {WEEKLY_NEWS['title']}")
-    st.markdown("---")
-    # 直接渲染 Markdown 文本，支持表格、加粗等格式
-    st.markdown(WEEKLY_NEWS['content'])
+    if not WEEKLY_NEWS_LIST:
+        st.info("暂无周报数据。请在 weekly_news.py 中添加内容。")
+    else:
+        # 遍历列表，最新的在最上面，自动生成折叠框
+        for i, news in enumerate(WEEKLY_NEWS_LIST):
+            # 默认展开最新的一期（索引0），旧的折叠
+            is_latest = (i == 0)
+            with st.expander(f"📅 {news['title']}", expanded=is_latest):
+                st.markdown(news['content'])
 
 # ==========================================
 # 模块四：我的单词本（盲考模式）
